@@ -39,7 +39,7 @@ Turn your volume down before your first kill. The slider is in the settings too.
 
 ## Privacy
 
-Progress stays in your browser (`chrome.storage.local`). The extension has no server and never reads or sends your code. It makes two kinds of requests: to Codeforces' public API, for your recent verdicts and random problems, and to GitHub twice a day, to check for a new version. Neither includes your progress.
+Progress stays in your browser (`chrome.storage.local`). The extension has no server and never reads or sends your code. It makes two kinds of requests: to Codeforces' public API, for your recent verdicts and random problems, and to GitHub twice a day, to check for a new version. Neither includes your progress. Full details are in the [privacy policy](PRIVACY.md).
 
 ## Files
 
