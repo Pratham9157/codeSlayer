@@ -76,8 +76,8 @@
   };
 
   // ---- sound: everything is synthesised, no audio files ----
-  const LOUDEST = 3.2; // gain at 100% volume; the limiter below stops it from clipping
-  let ac, out, grit;
+  const LOUDEST = 1.7; // gain at 100% volume; the limiter below stops it from clipping
+  let ac, out;
   function boot() {
     ac = new AudioContext();
     out = ac.createGain();
@@ -93,63 +93,62 @@
     const echo = ac.createConvolver(), wet = ac.createGain();
     echo.buffer = room; wet.gain.value = 0.55;
     out.connect(limit); out.connect(echo).connect(wet).connect(limit);
-    limit.connect(ac.destination);
-    grit = ac.createWaveShaper();
-    grit.curve = Float32Array.from({ length: 257 }, (_, i) => Math.tanh((i / 128 - 1) * 5));
+    const cap = ac.createWaveShaper(); // rounds off anything the limiter is too slow to catch
+    cap.curve = Float32Array.from({ length: 1025 }, (_, i) => Math.tanh((i / 512 - 1) * 1.2) / 1.2);
+    limit.connect(cap).connect(ac.destination);
   }
   function swell(node, t, len, vol, attack) {
     node.gain.setValueAtTime(0.0001, t);
     node.gain.exponentialRampToValueAtTime(vol, t + attack);
     node.gain.exponentialRampToValueAtTime(0.0001, t + len);
   }
-  // A dark choir: many soft voices per note, each drifting on its own, slow to arrive.
-  // Kept smooth on purpose. One buzzy, fluttering low note sounds like a fart, not a monster.
-  function choir(at, len, notes, vol, bend = 1) {
+  // A large animal, low and close. Mostly rumbling breath, with a soft chest tone underneath.
+  // The throat texture is random, never a steady flutter, and the pitch never slides down:
+  // those two things are what turn a growl into a fart.
+  function growl(at, len, vol, { pitch = 62, rise = 1, swellFor = 0.35 } = {}) {
+    const t = ac.currentTime + at, g = ac.createGain(), throat = ac.createGain(), dark = ac.createBiquadFilter();
+    swell(g, t, len, vol, len * swellFor);
+    const n = Math.floor(ac.sampleRate * len), wobble = ac.createBuffer(1, n, ac.sampleRate), d = wobble.getChannelData(0);
+    const ease = 1 - Math.exp(-2 * Math.PI * 14 / ac.sampleRate);
+    let target = 0, a = 0, b = 0, next = 0;
+    for (let i = 0; i < n; i++) {
+      if (i >= next) { target = rnd(-1, 1); next = i + ac.sampleRate * rnd(0.015, 0.11); }
+      a += (target - a) * ease; b += (a - b) * ease; d[i] = b;
+    }
+    const texture = ac.createBufferSource(), depth = ac.createGain();
+    texture.buffer = wobble; depth.gain.value = 0.55; throat.gain.value = 0.65;
+    texture.connect(depth).connect(throat.gain); texture.start(t);
+
+    const air = noise(len);
+    for (const [freq, q, amount] of [[95, 1.2, 1.5], [180, 1.6, 1.5], [330, 2, 0.8]]) {
+      const f = ac.createBiquadFilter(), level = ac.createGain();
+      f.type = 'bandpass'; f.Q.value = q; level.gain.value = amount;
+      f.frequency.setValueAtTime(freq, t); f.frequency.linearRampToValueAtTime(freq * (1 + (rise - 1) * 0.6), t + len);
+      air.connect(f).connect(level).connect(throat);
+    }
+    air.start(t);
+    for (const tune of [1, 1.015, 2.01, 3.02, 4.03]) {
+      const o = ac.createOscillator(), level = ac.createGain();
+      o.type = 'triangle'; level.gain.value = 0.16 / tune ** 0.5;
+      for (let i = 0; i <= len * 5; i++) o.frequency.linearRampToValueAtTime(pitch * tune * rise ** (i / (len * 5)) * rnd(0.96, 1.04), t + i / 5);
+      o.connect(level).connect(throat); o.start(t); o.stop(t + len);
+    }
+    dark.type = 'lowpass'; dark.frequency.value = 480;
+    throat.connect(dark).connect(g).connect(out);
+  }
+  // Many soft, low voices holding a sour chord.
+  function choir(at, len, notes, vol) {
     const t = ac.currentTime + at, g = ac.createGain(), soft = ac.createBiquadFilter();
-    swell(g, t, len, vol, len * 0.35);
-    soft.type = 'lowpass'; soft.frequency.setValueAtTime(350, t); soft.frequency.linearRampToValueAtTime(1100, t + len * 0.5); soft.frequency.linearRampToValueAtTime(250, t + len);
+    swell(g, t, len, vol, len * 0.4);
+    soft.type = 'lowpass'; soft.frequency.value = 420;
     for (const note of notes) for (let i = 0; i < 4; i++) {
-      const o = ac.createOscillator(), drift = ac.createOscillator(), depth = ac.createGain(), f = note * rnd(0.992, 1.008);
-      o.type = i % 2 ? 'triangle' : 'sawtooth';
-      o.frequency.setValueAtTime(f, t); o.frequency.exponentialRampToValueAtTime(f * bend, t + len);
-      drift.frequency.value = rnd(3.5, 6); depth.gain.value = note * 0.012;
-      drift.connect(depth).connect(o.frequency);
-      o.connect(soft);
+      const o = ac.createOscillator(), drift = ac.createOscillator(), depth = ac.createGain();
+      o.type = 'triangle'; o.frequency.value = note * rnd(0.992, 1.008);
+      drift.frequency.value = rnd(0.3, 1.2); depth.gain.value = note * 0.008;
+      drift.connect(depth).connect(o.frequency); o.connect(soft);
       for (const x of [o, drift]) { x.start(t); x.stop(t + len); }
     }
     soft.connect(g).connect(out);
-  }
-  // Breath shaped like a mouth: a whisper with no pitch at all. `open` glides the vowel.
-  function breath(at, len, vol, attack, open = 1) {
-    const t = ac.currentTime + at, g = ac.createGain(), src = noise(len);
-    swell(g, t, len, vol, attack);
-    for (const [freq, q, amount] of [[520, 4, 1], [1080, 6, 0.8], [2500, 7, 0.35]]) {
-      const f = ac.createBiquadFilter(), level = ac.createGain();
-      f.type = 'bandpass'; f.Q.value = q; f.frequency.setValueAtTime(freq, t); f.frequency.linearRampToValueAtTime(freq * open, t + len);
-      level.gain.value = amount;
-      src.connect(f).connect(level).connect(g);
-    }
-    g.connect(out); src.start(t);
-  }
-  // Horror-film strings: neighbouring notes all played at once.
-  function strings(at, len, base, vol, bend = 1) {
-    const t = ac.currentTime + at, g = ac.createGain(), f = ac.createBiquadFilter();
-    swell(g, t, len, vol, 0.03);
-    f.type = 'bandpass'; f.frequency.value = base * 2.2; f.Q.value = 0.8;
-    for (const tune of [1, 1.06, 1.122, 1.414, 1.5, 2.12]) {
-      const o = ac.createOscillator();
-      o.type = 'sawtooth'; o.frequency.setValueAtTime(base * tune, t); o.frequency.exponentialRampToValueAtTime(base * tune * bend, t + len);
-      o.connect(f); o.start(t); o.stop(t + len);
-    }
-    f.connect(g).connect(out);
-  }
-  // Struck iron: overtones that do not belong together.
-  function clang(at, base, vol, len = 1.6) {
-    [1, 2.76, 5.4, 8.93].forEach((n, i) => {
-      const t = ac.currentTime + at, o = ac.createOscillator(), g = ac.createGain();
-      o.frequency.value = base * n; swell(g, t, len / (i + 1), vol / (i + 1), 0.004);
-      o.connect(g).connect(out); o.start(t); o.stop(t + len);
-    });
   }
   function noise(len) {
     const n = Math.floor(ac.sampleRate * len), buf = ac.createBuffer(1, n, ac.sampleRate), d = buf.getChannelData(0), src = ac.createBufferSource();
@@ -159,46 +158,36 @@
   }
   function thump(at, freq, vol) {
     const t = ac.currentTime + at, o = ac.createOscillator(), g = ac.createGain();
-    o.frequency.setValueAtTime(freq, t); o.frequency.exponentialRampToValueAtTime(freq / 3, t + 0.22);
-    swell(g, t, 0.25, vol, 0.008);
-    o.connect(g).connect(out); o.start(t); o.stop(t + 0.26);
+    o.frequency.setValueAtTime(freq, t); o.frequency.exponentialRampToValueAtTime(freq * 0.55, t + 0.4);
+    swell(g, t, 0.45, vol, 0.03);
+    o.connect(g).connect(out); o.start(t); o.stop(t + 0.46);
   }
-  // Muffled impact noise.
-  function splat(at, len, vol, bright = 1600) {
-    const t = ac.currentTime + at, src = noise(len), f = ac.createBiquadFilter(), g = ac.createGain();
-    f.type = 'lowpass'; f.Q.value = 1;
-    f.frequency.setValueAtTime(bright, t); f.frequency.exponentialRampToValueAtTime(110, t + len);
-    swell(g, t, len, vol, 0.01);
-    src.connect(f).connect(g).connect(out); src.start(t);
-  }
-  // An inhuman shriek: high saws thrown around at random, falling as it goes.
+  // An inhuman shriek, buried in the echo. Only for the two biggest moments: a kill and a rage.
   function scream(at, len, from, to, vol) {
-    const t = ac.currentTime + at, g = ac.createGain(), f = ac.createBiquadFilter(), shaper = ac.createWaveShaper();
-    swell(g, t, len, vol, len / 5);
+    const t = ac.currentTime + at, g = ac.createGain(), f = ac.createBiquadFilter();
+    swell(g, t, len, vol, len * 0.3);
     f.type = 'bandpass'; f.Q.value = 1.5; f.frequency.setValueAtTime(from * 2, t); f.frequency.exponentialRampToValueAtTime(to * 2, t + len);
-    shaper.curve = grit.curve;
     for (const tune of [1, 1.07, 1.43]) {
       const o = ac.createOscillator();
       o.type = 'sawtooth';
       for (let i = 0; i <= len * 40; i++) o.frequency.setValueAtTime(from * tune * (to / from) ** (i / (len * 40)) * rnd(0.86, 1.16), t + i / 40);
       o.connect(f); o.start(t); o.stop(t + len);
     }
-    f.connect(shaper).connect(g).connect(out);
+    f.connect(g).connect(out);
   }
-  // Bones: a burst of dry clicks.
-  function crack(at, vol) { for (let i = 0; i < 6; i++) splat(at + i * 0.035 + rnd(0, 0.02), 0.03, vol, 3200); }
-  const DOOM = [98, 103.8, 138.6, 196]; // G with the notes that sour it
+
+  // Low notes at least 45 Hz apart (or nearly touching), so they never beat in the fart range.
+  const DOOM = [65.4, 130.8, 138.6, 196];
   const SOUNDS = {
-    // timed to the blade landing: bones, blow, scream, and the choir as it dies
-    kill: () => { crack(0.46, 0.22); splat(0.5, 0.16, 0.2); thump(0.5, 160, 0.2); clang(0.5, 210, 0.05); scream(0.56, 1.5, 820, 240, 0.05); breath(0.7, 2, 0.35, 0.3, 0.6); choir(0.8, 2.8, DOOM, 0.022, 0.94); thump(2.2, 95, 0.2); },
-    // a blow, a stab of strings, and something laughing under its breath
-    hit: () => { thump(0, 140, 0.24); splat(0, 0.1, 0.12); strings(0.02, 0.9, 440, 0.12, 0.96); [0.5, 0.74, 0.98, 1.24, 1.54].forEach((at, i) => breath(at, 0.2 + i * 0.03, 0.85 - i * 0.07, 0.03, 0.8)); choir(0.3, 2.2, [98, 103.8], 0.04); },
-    // all hearts lost: everything climbs at once
-    rage: () => { [0, 0.4, 0.75, 1.05, 1.3, 1.5].forEach((at) => thump(at, 125, 0.16)); choir(0, 2.4, DOOM, 0.028, 1.5); breath(0.2, 1.6, 0.4, 1.2, 1.6); scream(1.1, 1.3, 460, 980, 0.05); clang(1.7, 160, 0.09, 2.2); strings(1.7, 1.1, 554, 0.07); },
-    fizzle: () => { clang(0, 130, 0.1, 1.2); breath(0.05, 1.1, 0.7, 0.25, 0.6); },
-    // heartbeat, with breathing right behind you
-    card: () => { [0, 0.26, 0.95, 1.21].forEach((at, i) => thump(at, i % 2 ? 95 : 120, i % 2 ? 0.16 : 0.22)); breath(0.3, 1.5, 0.3, 0.7, 1.3); },
-    level: () => { [1.8, 2.8].forEach((at) => clang(at, 98, 0.09, 3)); choir(1.9, 3.4, [98, 116.5, 138.6, 196], 0.035); },
+    // timed to the blade landing: one scream over a long last growl, then quiet
+    kill: () => { thump(0.5, 95, 0.3); growl(0.55, 3, 0.75, { pitch: 58, swellFor: 0.2 }); scream(0.6, 1.3, 720, 230, 0.14); choir(1.2, 3, DOOM, 0.05); thump(2.3, 75, 0.22); },
+    hit: () => { thump(0, 85, 0.22); growl(0.05, 1.9, 0.8, { pitch: 64 }); },
+    // all hearts lost: the same throat, longer, louder and climbing into a scream
+    rage: () => { growl(0, 3.2, 1, { pitch: 60, rise: 1.45, swellFor: 0.65 }); growl(0.4, 2.8, 0.6, { pitch: 88, rise: 1.4, swellFor: 0.6 }); scream(1.7, 1.3, 430, 820, 0.14); [0.3, 1, 1.6, 2.1].forEach((at) => thump(at, 90, 0.2)); },
+    fizzle: () => growl(0, 1.1, 0.65, { pitch: 70, swellFor: 0.4 }),
+    // heartbeat, with something breathing behind you
+    card: () => { [0, 0.28, 1.05, 1.33].forEach((at, i) => thump(at, i % 2 ? 80 : 95, i % 2 ? 0.2 : 0.28)); growl(0.3, 1.9, 0.4, { pitch: 55, swellFor: 0.5 }); },
+    level: () => { choir(2.4, 3.6, DOOM, 0.09); thump(2.5, 80, 0.26); thump(3.6, 80, 0.22); },
   };
   CS.volume = 50;
   CS.sound = (name) => {
