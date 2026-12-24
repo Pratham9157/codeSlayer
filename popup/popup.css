@@ -2,6 +2,8 @@
 * { box-sizing: border-box; margin: 0; }
 [hidden] { display: none !important; }
 body { width: 380px; background: #171012; color: #f2ead3; font: 13px/1.45 "Cascadia Mono", "SF Mono", Consolas, ui-monospace, monospace; }
+#update { display: flex; justify-content: space-between; align-items: center; gap: 10px; padding: 8px 16px; background: #8f0a14; }
+#update button { background: #ffc145; border-color: #ffc145; color: #171012; font-weight: 700; white-space: nowrap; }
 header { padding: 16px; background: #2a1a1d; }
 main { height: 372px; overflow-y: auto; }
 section { padding: 14px 16px; }

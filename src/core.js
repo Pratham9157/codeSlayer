@@ -216,6 +216,13 @@
     };
   }
 
+  // Is version a newer than version b? Compares number by number, so 1.10 beats 1.9.
+  function newer(a, b) {
+    const x = a.split('.').map(Number), y = b.split('.').map(Number);
+    for (let i = 0; i < Math.max(x.length, y.length); i++) if ((x[i] || 0) !== (y[i] || 0)) return (x[i] || 0) > (y[i] || 0);
+    return false;
+  }
+
   const ratingTier = (n) => (n < 1200 ? 1 : n < 1700 ? 2 : n < 2300 ? 3 : 4);
   function csesHunt(s, tier) {
     const all = root.CS.CSES[tier], left = all.filter((x) => !s.kills['cses:' + x]);
@@ -227,7 +234,7 @@
     return `https://leetcode.com/problems/${pick(Math.random, left.length ? left : all)}/`;
   }
 
-  const api = { HEARTS, TIERS, CARDS, SPARKS, TAUNTS, LEET, hash, rng, pick, outline, paint, blood: true, fresh, hydrate, xpFor, levelOf, dayKey, liveStreak, newFight, getFight, dealCards, cardHeld, resolve, ratingTier, leetHunt, csesHunt };
+  const api = { HEARTS, TIERS, CARDS, SPARKS, TAUNTS, LEET, hash, rng, pick, outline, paint, blood: true, fresh, hydrate, xpFor, levelOf, dayKey, liveStreak, newFight, getFight, dealCards, cardHeld, resolve, newer, ratingTier, leetHunt, csesHunt };
   root.CS = Object.assign(root.CS || {}, api);
   if (typeof module !== 'undefined') module.exports = api;
 })(globalThis);

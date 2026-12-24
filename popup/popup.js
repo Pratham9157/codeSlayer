@@ -97,5 +97,12 @@ $('#cf').onsubmit = async (e) => {
     $('#msg').textContent = 'Codeforces did not answer. Try again in a moment.';
   }
 };
+chrome.storage.local.get('update').then(({ update: u }) => {
+  const mine = chrome.runtime.getManifest().version;
+  if (!u || !CS.newer(u.version, mine)) return;
+  $('#update').hidden = false;
+  $('#update span').textContent = `Version ${u.version} is out. You have ${mine}.`;
+  $('#update button').onclick = () => go('https://github.com/Pratham9157/codeSlayer/releases/latest');
+});
 showTab('hunt');
 render();

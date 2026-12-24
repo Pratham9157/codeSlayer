@@ -193,10 +193,18 @@
   }
 
   let sayTimer;
-  function speak(text) {
+  function speak(text, ms = 6000) {
     say.textContent = text; say.hidden = false;
     clearTimeout(sayTimer);
-    sayTimer = setTimeout(() => { say.hidden = true; }, 6000);
+    sayTimer = setTimeout(() => { say.hidden = true; }, ms);
+  }
+
+  // Mention a new version once; the icon badge and popup keep reminding.
+  async function announce() {
+    const { update: u } = await chrome.storage.local.get('update');
+    if (!u || u.told || !CS.newer(u.version, chrome.runtime.getManifest().version)) return;
+    await chrome.storage.local.set({ update: { ...u, told: true } });
+    speak(`codeSlayer ${u.version} is out. Click the codeSlayer icon to get it.`, 15000);
   }
 
   // These sites swap problems without a page load, so watch the address.
@@ -216,6 +224,7 @@
     if (isNew) { say.hidden = true; clearFog(); }
     if (isNew && !state.kills[p.key] && !state.fights[p.key]) await update((s) => { CS.getFight(s, p.key, Date.now()); });
     render();
+    if (!w.hidden) announce();
   }
 
   // ---- verdicts ----

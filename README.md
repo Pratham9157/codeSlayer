@@ -19,7 +19,7 @@ Works in Chrome, and should work in Edge, Brave and other Chromium browsers (ver
 3. Click **Load unpacked** and choose the unzipped `codeSlayer` folder, the one with `manifest.json` inside.
 4. Open any problem. Refresh the tab if it was already open.
 
-**To update:** download the new zip, replace the files in the same folder, then click the reload icon on codeSlayer in `chrome://extensions`. Keeping the same folder keeps your progress.
+**To update:** from version 1.3.0, codeSlayer tells you when a new version is out, with a NEW badge on its icon. Download the new zip, replace the files in the same folder, then click the reload icon on codeSlayer in `chrome://extensions`. Keeping the same folder keeps your progress.
 
 ## Rules
 
@@ -39,7 +39,7 @@ Turn your volume down before your first kill. The slider is in the settings too.
 
 ## Privacy
 
-Progress stays in your browser (`chrome.storage.local`). The extension has no server and never reads or sends your code. Its only requests go to Codeforces' public API, for your recent verdicts and random problems.
+Progress stays in your browser (`chrome.storage.local`). The extension has no server and never reads or sends your code. It makes two kinds of requests: to Codeforces' public API, for your recent verdicts and random problems, and to GitHub twice a day, to check for a new version. Neither includes your progress.
 
 ## Files
 
@@ -48,6 +48,7 @@ Progress stays in your browser (`chrome.storage.local`). The extension has no se
 - `src/loot.js`: weapons, companions, bounties, badges, ranks.
 - `src/cses.js`: CSES difficulty groups.
 - `src/sites.js`: how each site's problem and verdict are read.
+- `src/background.js`: checks for new versions.
 - `src/hook.js`: spots LeetCode and CodeChef verdicts in the page's own traffic.
 - `src/fx.js`, `src/content.js`: effects and the on-page widget.
 - `popup/`: the extension's popup.
