@@ -75,23 +75,75 @@
     return { x: r.left, y: r.top + r.height / 2 };
   };
 
-  let ac;
-  function note(freq, at, len, type, vol, to) {
-    const o = ac.createOscillator(), g = ac.createGain(), t = ac.currentTime + at;
-    o.type = type; o.frequency.setValueAtTime(freq, t);
-    if (to) o.frequency.exponentialRampToValueAtTime(to, t + len);
-    g.gain.setValueAtTime(vol, t); g.gain.exponentialRampToValueAtTime(0.0001, t + len);
-    o.connect(g).connect(ac.destination); o.start(t); o.stop(t + len);
+  // ---- sound: everything is synthesised, no audio files ----
+  const VOLUME = 0.5;
+  let ac, out, grit;
+  function boot() {
+    ac = new AudioContext();
+    out = ac.createGain();
+    out.gain.value = VOLUME;
+    out.connect(ac.destination);
+    grit = ac.createWaveShaper();
+    grit.curve = Float32Array.from({ length: 257 }, (_, i) => Math.tanh((i / 128 - 1) * 3));
   }
+  function swell(node, t, len, vol, attack) {
+    node.gain.setValueAtTime(0.0001, t);
+    node.gain.exponentialRampToValueAtTime(vol, t + attack);
+    node.gain.exponentialRampToValueAtTime(0.0001, t + len);
+  }
+  // A deep throat: detuned low saws, a rattle, two resonances that shape the vowel, and a chest.
+  function voice(at, len, from, to, vowel, vol) {
+    const t = ac.currentTime + at, body = ac.createGain(), rattle = ac.createGain(), lfo = ac.createOscillator(), depth = ac.createGain();
+    swell(body, t, len, vol, Math.min(0.08, len / 4));
+    rattle.gain.value = 0.6; depth.gain.value = 0.4;
+    lfo.type = 'triangle'; lfo.frequency.setValueAtTime(27, t); lfo.frequency.linearRampToValueAtTime(15, t + len);
+    lfo.connect(depth).connect(rattle.gain); lfo.start(t); lfo.stop(t + len);
+    for (const tune of [1, 1.013, 0.5]) {
+      const o = ac.createOscillator();
+      o.type = 'sawtooth';
+      o.frequency.setValueAtTime(from * tune, t); o.frequency.exponentialRampToValueAtTime(to * tune, t + len);
+      o.connect(rattle); o.start(t); o.stop(t + len);
+    }
+    for (const [freq, q] of [[vowel[0], 3], [vowel[1], 5]]) {
+      const f = ac.createBiquadFilter();
+      f.type = 'bandpass'; f.frequency.setValueAtTime(freq, t); f.frequency.linearRampToValueAtTime(freq * 0.7, t + len); f.Q.value = q;
+      const shaper = ac.createWaveShaper(); shaper.curve = grit.curve;
+      rattle.connect(f).connect(shaper).connect(body);
+    }
+    const chest = ac.createBiquadFilter();
+    chest.type = 'lowpass'; chest.frequency.value = 190;
+    rattle.connect(chest).connect(body);
+    body.connect(out);
+  }
+  function thump(at, freq, vol) {
+    const t = ac.currentTime + at, o = ac.createOscillator(), g = ac.createGain();
+    o.frequency.setValueAtTime(freq, t); o.frequency.exponentialRampToValueAtTime(freq / 3, t + 0.22);
+    swell(g, t, 0.25, vol, 0.008);
+    o.connect(g).connect(out); o.start(t); o.stop(t + 0.26);
+  }
+  // Wet, muffled noise.
+  function splat(at, len, vol) {
+    const t = ac.currentTime + at, n = Math.floor(ac.sampleRate * len), buf = ac.createBuffer(1, n, ac.sampleRate), d = buf.getChannelData(0);
+    for (let i = 0; i < n; i++) d[i] = Math.random() * 2 - 1;
+    const src = ac.createBufferSource(), f = ac.createBiquadFilter(), g = ac.createGain();
+    src.buffer = buf; f.type = 'lowpass'; f.Q.value = 4;
+    f.frequency.setValueAtTime(700, t); f.frequency.exponentialRampToValueAtTime(110, t + len);
+    swell(g, t, len, vol, 0.01);
+    src.connect(f).connect(g).connect(out); src.start(t);
+  }
+  const AH = [420, 780], OH = [320, 620], UH = [260, 520];
+  const SOUNDS = {
+    kill: () => { splat(0.5, 0.35, 0.1); thump(0.5, 150, 0.12); voice(0.55, 1.5, 98, 38, AH, 0.05); }, // timed to the blade landing
+    hit: () => [0, 0.24, 0.48, 0.76].forEach((at, i) => voice(at, i === 3 ? 0.5 : 0.2, 86 - i * 8, 62 - i * 6, OH, 0.075)), // slow laugh
+    fizzle: () => voice(0, 0.4, 70, 52, UH, 0.05),
+    card: () => { thump(0, 120, 0.06); thump(0.24, 95, 0.045); }, // heartbeat
+    level: () => [55, 65.4, 82.4].forEach((f, i) => voice(1.6 + i * 0.12, 1.9, f, f, OH, 0.02)), // low choir
+  };
   CS.sound = (name) => {
     try {
-      ac = ac || new AudioContext();
+      if (!ac) boot();
       if (ac.state === 'suspended') ac.resume();
-      if (name === 'kill') { note(90, 0, 0.35, 'sawtooth', 0.08, 30); [523, 659, 784, 1047].forEach((f, i) => note(f, 0.15 + i * 0.09, 0.22, 'square', 0.04)); }
-      if (name === 'hit') { note(220, 0, 0.25, 'square', 0.05, 70); note(140, 0.12, 0.3, 'square', 0.05, 45); }
-      if (name === 'fizzle') note(300, 0, 0.15, 'triangle', 0.06, 180);
-      if (name === 'card') { note(440, 0, 0.08, 'square', 0.03); note(660, 0.07, 0.12, 'square', 0.03); }
-      if (name === 'level') [392, 523, 659, 784, 1047, 1319].forEach((f, i) => note(f, 0.6 + i * 0.08, 0.3, 'square', 0.04));
+      SOUNDS[name]();
     } catch { /* audio blocked */ }
   };
 })();
