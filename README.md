@@ -1,6 +1,6 @@
 # codeSlayer
 
-**Turn coding problems into monster fights.** Every problem on LeetCode, Codeforces, AtCoder, CodeChef and CSES hatches its own pixel monster. Solve the problem to slay it, collect it, and win weapons.
+**Turn coding problems into monster fights.** Every problem on LeetCode, Codeforces, AtCoder, CodeChef and CSES hatches its own gruesome pixel monster. Solve the problem to slay it, collect it, and win weapons.
 
 ### [⬇ Download codeSlayer.zip](https://github.com/Pratham9157/codeSlayer/releases/latest/download/codeSlayer.zip)
 
@@ -23,7 +23,9 @@ Works in Chrome, and should work in Edge, Brave and other Chromium browsers (ver
 
 ## Rules
 
-- Every problem always hatches the same monster: one of 16 creature types with its own face, markings and colours. Each type has a signature feature, like the bat's giant fangs or the mushroom's big nose, and a power that changes the fight. About 1 in 12 is shiny (×1.5 XP).
+Monsters bleed more as their health drops. You can turn blood off in the settings.
+
+- Every problem always hatches the same monster: one of 16 creature types with its own face, markings and colours. Each type has a signature feature, like the bat's giant fangs or the mushroom's rotten nose, and a power that changes the fight. About 1 in 12 is shiny (×1.5 XP).
 - A failed submission costs a heart. On LeetCode and CSES its health shows the share of tests still failing.
 - Lose all your hearts (usually three misses): it heals and gets angry (×0.75 XP). Compile errors are free.
 - Accepted: it joins your collection. Solving it again usually pays 20%.

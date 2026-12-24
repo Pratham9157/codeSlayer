@@ -74,7 +74,7 @@
     c.clearRect(0, 0, size, size);
     m.grid.forEach((row, y) => row.forEach((v, x) => {
       if (!v) return;
-      c.fillStyle = opts.flat || (opts.blink && v === 4 ? m.palette[2] : m.palette[v]);
+      c.fillStyle = opts.flat || (opts.blink && v > 8 ? m.palette[v === 9 ? 5 : 2] : m.palette[!root.CS.blood && (v === 7 || v === 8) ? 2 : v]);
       c.fillRect(x, y, 1, 1);
     }));
   }
@@ -85,7 +85,7 @@
       v: 1, installed: now, xp: 0, bestCombo: 0,
       streak: { count: 0, last: '' }, days: {}, kills: {}, fights: {}, seen: [],
       gear: { owned: ['twig'], equipped: 'twig' }, pet: null, bounty: null, badges: {}, stats: { dares: 0, comebacks: 0 },
-      settings: { sound: true, sparks: true, spark: 'embers', cards: true, widget: true },
+      settings: { sound: true, sparks: true, spark: 'embers', cards: true, widget: true, blood: true },
     };
   }
   function hydrate(raw) {
@@ -227,7 +227,7 @@
     return `https://leetcode.com/problems/${pick(Math.random, left.length ? left : all)}/`;
   }
 
-  const api = { HEARTS, TIERS, CARDS, SPARKS, TAUNTS, LEET, hash, rng, pick, outline, paint, fresh, hydrate, xpFor, levelOf, dayKey, liveStreak, newFight, getFight, dealCards, cardHeld, resolve, ratingTier, leetHunt, csesHunt };
+  const api = { HEARTS, TIERS, CARDS, SPARKS, TAUNTS, LEET, hash, rng, pick, outline, paint, blood: true, fresh, hydrate, xpFor, levelOf, dayKey, liveStreak, newFight, getFight, dealCards, cardHeld, resolve, ratingTier, leetHunt, csesHunt };
   root.CS = Object.assign(root.CS || {}, api);
   if (typeof module !== 'undefined') module.exports = api;
 })(globalThis);

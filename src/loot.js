@@ -35,7 +35,7 @@
     const code = { '.': 0, b: 1, g: 2, a: 3, l: 4 };
     const blank = Array(14).fill(0);
     const grid = [blank, ...SHAPES[w.shape].map((r) => [0, ...[...r].map((c) => code[c]), 0]), blank];
-    return { grid: CS.outline(grid), palette: { 1: w.c[0], 2: '#a0692f', 3: w.a, 4: w.c[1], 5: '#0b1715' } };
+    return { grid: CS.outline(grid), palette: { 1: w.c[0], 2: '#a0692f', 3: w.a, 4: w.c[1], 5: '#080506' } };
   }
   // The first kill always drops a weapon; tougher monsters drop more. The legendary needs a
   // Hard kill or 25 monsters slain.

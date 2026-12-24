@@ -28,11 +28,12 @@ async function render() {
     return h('div', 'bounty' + (done ? ' done' : ''), h('div', 'row', h('b', '', b.name), h('span', 'gold', done ? 'Paid' : `+${b.xp} XP`)), h('small', '', b.text + (b.goal > 1 ? ` (${n}/${b.goal})` : '')));
   }));
 
+  CS.blood = s.settings.blood;
   renderZoo(s);
 
   $('#arms').replaceChildren(...Object.entries(CS.WEAPONS).map(([id, w]) => {
     const own = s.gear.owned.includes(id), on = s.gear.equipped === id;
-    const b = h('button', 'item', art(CS.weaponArt(id), own ? {} : { flat: '#0a1714' }), h('span', '', h('b', '', own ? w.name : '???'), h('small', '', own ? w.text : 'Not found yet. Monsters drop these.'), ...(on ? [h('small', 'gold', 'Equipped')] : [])));
+    const b = h('button', 'item', art(CS.weaponArt(id), own ? {} : { flat: '#0b0607' }), h('span', '', h('b', '', own ? w.name : '???'), h('small', '', own ? w.text : 'Not found yet. Monsters drop these.'), ...(on ? [h('small', 'gold', 'Equipped')] : [])));
     b.disabled = !own;
     b.setAttribute('aria-pressed', on);
     b.onclick = async () => { await save((x) => { x.gear.equipped = id; }); render(); };
@@ -73,7 +74,7 @@ function renderZoo(s) {
 }
 
 document.querySelectorAll('[data-tab]').forEach((b) => { b.onclick = () => showTab(b.dataset.tab); });
-document.querySelectorAll('[data-s]').forEach((i) => { i.onchange = () => save((s) => { s.settings[i.dataset.s] = i.checked; }); });
+document.querySelectorAll('[data-s]').forEach((i) => { i.onchange = () => save((s) => { s.settings[i.dataset.s] = i.checked; }).then(render); });
 $('#spark').onchange = (e) => save((s) => { s.settings.spark = e.target.value; });
 $('#leet').onclick = async (e) => { if (e.target.dataset.t) go(CS.leetHunt(await load(), e.target.dataset.t)); };
 $('#cses').onclick = async (e) => { if (e.target.dataset.t) go(CS.csesHunt(await load(), e.target.dataset.t)); };

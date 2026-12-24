@@ -38,50 +38,50 @@
     .w,.win{font:13px/1.4 "Cascadia Mono","SF Mono",Consolas,ui-monospace,monospace;color:#f2ead3}
     button{font:inherit;color:inherit;background:none;border:0;cursor:pointer;text-align:left;padding:0}
     button:focus-visible{outline:2px solid #ffc145;outline-offset:2px}
-    .w{position:fixed;z-index:2147483645;width:236px;background:#10231f;border:2px solid #2f5148;border-radius:10px;box-shadow:0 10px 30px #0007;user-select:none}
-    .top{display:flex;justify-content:space-between;align-items:center;padding:6px 10px;cursor:grab;color:#a9c2b8;font-size:12px;touch-action:none}
+    .w{position:fixed;z-index:2147483645;width:236px;background:#171012;border:2px solid #553037;box-shadow:0 10px 30px #0007;user-select:none}
+    .top{display:flex;justify-content:space-between;align-items:center;padding:6px 10px;cursor:grab;color:#c2aba6;font-size:12px;touch-action:none}
     .top:active{cursor:grabbing}
-    .min{width:24px;height:22px;text-align:center;border-radius:5px}.min:hover{background:#24433b}
-    .arena{position:relative;height:122px;display:grid;place-items:center;background:radial-gradient(ellipse 62px 9px at 50% 108px,#0006 98%,#0000),#1b3a33}
-    .mon{width:100px;height:100px;image-rendering:pixelated;animation:bob 2.4s ease-in-out infinite}
-    .enraged .arena{background:radial-gradient(ellipse 62px 9px at 50% 108px,#0006 98%,#0000),#4d2420}
+    .min{width:24px;height:22px;text-align:center;}.min:hover{background:#3a2328}
+    .arena{position:relative;height:138px;display:grid;place-items:center;background:radial-gradient(ellipse 66px 9px at 50% 126px,#4a070c 98%,#0000),#2a1a1d}
+    .mon{width:120px;height:120px;image-rendering:pixelated;animation:bob 1.6s steps(2) infinite}
+    .enraged .arena{background:radial-gradient(ellipse 66px 9px at 50% 126px,#4a070c 98%,#0000),#5c1414}
     .enraged .mon{animation-duration:.7s}
-    .mon.lunge{animation:lunge .45s ease-out}
-    .say{position:absolute;right:0;width:236px;bottom:calc(100% + 8px);background:#f2ead3;color:#10231f;border-radius:8px;padding:7px 10px;box-shadow:0 4px 14px #0006}
+    .mon.lunge{animation:lunge .45s steps(5)}
+    .say{position:absolute;right:0;width:236px;bottom:calc(100% + 8px);background:#f2ead3;color:#171012;padding:7px 10px;box-shadow:0 4px 14px #0006}
     
-    .pet{position:absolute;left:8px;bottom:8px;width:40px;height:40px;image-rendering:pixelated;animation:bob 1.3s ease-in-out infinite}
+    .pet{position:absolute;left:8px;bottom:8px;width:40px;height:40px;image-rendering:pixelated;animation:bob 1.1s steps(2) infinite}
     .pet.jump{animation:jump .4s ease-out 2}
     .stage{position:relative;width:140px;margin:0 auto}
     .win .slash{position:absolute;left:28px;top:-14px;width:84px;height:84px;transform-origin:20% 100%;animation:swing .55s ease-in both}
-    .loot{display:flex;align-items:center;gap:10px;text-align:left;margin-top:10px;padding:8px 10px;background:#1b3a33;border-radius:6px}
+    .loot{display:flex;align-items:center;gap:10px;text-align:left;margin-top:10px;padding:8px 10px;background:#2a1a1d;}
     .win .loot canvas{width:42px;height:42px;flex:none}
     .combo{position:absolute;right:10px;bottom:6px;color:#ffc145;font-weight:700;font-size:16px}
     .body{padding:8px 10px 10px}
     .name{font-weight:700;font-size:14px}.shiny .name{color:#ffe27a}
-    .sub{color:#a9c2b8;font-size:12px}
-    .hp{height:10px;background:#0a1714;border-radius:3px;margin:7px 0 6px;overflow:hidden}
-    .hp i{display:block;height:100%;background:#59d499;transition:width .5s}
-    .hp.low i{background:#ff5d4a}
+    .sub{color:#c2aba6;font-size:12px}
+    .hp{height:10px;background:#0b0607;margin:7px 0 6px;overflow:hidden}
+    .hp i{display:block;height:100%;background:#c4101c;transition:width .5s steps(8)}
+    .hp.low i{background:#ffb01f}
     .row{display:flex;justify-content:space-between}
     .hearts{color:#ff5d4a;letter-spacing:2px}
     .power{margin-top:7px;font-size:12px}
     .cards{margin-top:8px;display:grid;gap:5px}
-    .card{width:100%;padding:6px 8px;border:1px solid #2f5148;border-radius:6px;background:#17302a;font-size:12px}
-    .card:hover{border-color:#ffc145;background:#1f3d35}
+    .card{width:100%;padding:6px 8px;border:1px solid #553037;background:#21151a;font-size:12px}
+    .card:hover{border-color:#ffc145;background:#331d22}
     .card b{display:flex;justify-content:space-between;font-size:13px}.card em{font-style:normal;color:#ffc145}
-    .held{margin-top:8px;padding:6px 8px;border-left:3px solid #ffc145;background:#17302a;font-size:12px}
-    .held.broken{border-color:#ff5d4a;color:#a9c2b8}
-    .link{color:#a9c2b8;text-decoration:underline;font-size:12px}.link:hover{color:#f2ead3}
+    .held{margin-top:8px;padding:6px 8px;border-left:3px solid #ffc145;background:#21151a;font-size:12px}
+    .held.broken{border-color:#ff5d4a;color:#c2aba6}
+    .link{color:#c2aba6;text-decoration:underline;font-size:12px}.link:hover{color:#f2ead3}
     .min-on{width:auto}.min-on .arena,.min-on .body{display:none}
-    .win{position:fixed;z-index:2147483645;left:50%;top:50%;transform:translate(-50%,-50%);width:320px;background:#10231f;border:2px solid #ffc145;border-radius:12px;padding:20px;text-align:center;box-shadow:0 20px 60px #000a;animation:pop .3s ease-out}
+    .win{position:fixed;z-index:2147483645;left:50%;top:50%;transform:translate(-50%,-50%);width:320px;background:#171012;border:2px solid #ffc145;padding:20px;text-align:center;box-shadow:0 20px 60px #000a;animation:pop .3s ease-out}
     .win canvas{width:140px;height:140px;image-rendering:pixelated}
     .win h2{font-size:18px;margin-top:6px}
     .xp{font-size:32px;font-weight:700;color:#ffc145;margin:6px 0}
-    .win .lvl{color:#59d499;font-weight:700;margin-top:8px}
+    .win .lvl{color:#a9c25a;font-weight:700;margin-top:8px}
     .btns{display:flex;gap:8px;justify-content:center;margin-top:16px}
-    .btn{padding:7px 14px;border-radius:6px;background:#ffc145;color:#10231f;font-weight:700}
-    .btn.alt{background:#24433b;color:#f2ead3}
-    @keyframes bob{50%{transform:translateY(-4px)}}
+    .btn{padding:7px 14px;background:#ffc145;color:#171012;font-weight:700}
+    .btn.alt{background:#3a2328;color:#f2ead3}
+    @keyframes bob{50%{transform:translateY(-6px)}}
     @keyframes lunge{40%{transform:scale(1.5) translateY(8px)}}
     @keyframes jump{50%{transform:translate(12px,-22px)}}
     @keyframes swing{0%{transform:rotate(-70deg);opacity:0}30%{opacity:1}65%{transform:rotate(-80deg)}100%{transform:rotate(70deg)}}
@@ -102,13 +102,16 @@
   w.addEventListener('mousedown', (e) => e.preventDefault());
 
   // ---- current fight ----
-  let cur = null, creature = null, skipped = null;
+  let cur = null, creature = null, shown = null, skipped = null;
 
   function render() {
     w.hidden = !cur || !state.settings.widget;
     if (!cur) return;
     const f = state.fights[cur.key] || CS.newFight(Date.now(), cur.key);
     const beaten = state.kills[cur.key];
+    CS.blood = state.settings.blood;
+    shown = CS.wounded(creature, f.hp);
+    CS.paint(mon, shown);
     // Your companion stands beside you, unless it is the one being fought.
     const ally = state.pet !== cur.key && state.kills[state.pet];
     pet.hidden = !ally;
@@ -242,7 +245,7 @@
   let closeWin = null;
   function victory(ev, out) {
     if (closeWin) closeWin();
-    const m = CS.monster(ev.key, ev.tier);
+    const m = CS.wounded(CS.monster(ev.key, ev.tier), 10);
     const c = h('canvas'); CS.paint(c, m);
     const btns = h('div', 'btns');
     const blade = h('canvas', 'slash'); CS.paint(blade, CS.weaponArt(state.gear.equipped));
@@ -267,7 +270,7 @@
     function close() { clearTimeout(timer); removeEventListener('keydown', esc, true); box.remove(); closeWin = null; }
     closeWin = close; ok.onclick = close;
     addEventListener('keydown', esc, true);
-    setTimeout(() => { if (!box.isConnected) return; CS.shatter(m, c.getBoundingClientRect()); CS.paint(c, m, { flat: '#24433b' }); blade.remove(); }, 550);
+    setTimeout(() => { if (!box.isConnected) return; CS.shatter(m, c.getBoundingClientRect()); CS.paint(c, m, { flat: '#3a2328' }); blade.remove(); }, 550);
   }
 
   // ---- typing: combo, sparks, fog ----
@@ -342,6 +345,6 @@
     site.watch(onVerdict, () => breakCard('blind'), load);
     loop = setInterval(locate, 1000);
     locate();
-    setInterval(() => { if (!w.hidden) { CS.paint(mon, creature, { blink: true }); setTimeout(() => CS.paint(mon, creature), 140); } }, 4200);
+    setInterval(() => { if (!w.hidden) { CS.paint(mon, shown, { blink: true }); setTimeout(() => CS.paint(mon, shown), 140); } }, 4200);
   })();
 })();
