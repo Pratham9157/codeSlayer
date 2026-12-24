@@ -85,7 +85,7 @@
       v: 1, installed: now, xp: 0, bestCombo: 0,
       streak: { count: 0, last: '' }, days: {}, kills: {}, fights: {}, seen: [],
       gear: { owned: ['twig'], equipped: 'twig' }, pet: null, bounty: null, badges: {}, stats: { dares: 0, comebacks: 0 },
-      settings: { sound: true, sparks: true, spark: 'embers', cards: true, widget: true, blood: true },
+      settings: { sound: true, volume: 50, sparks: true, spark: 'embers', cards: true, widget: true, blood: true },
     };
   }
   function hydrate(raw) {

@@ -76,15 +76,26 @@
   };
 
   // ---- sound: everything is synthesised, no audio files ----
-  const VOLUME = 0.5;
+  const LOUDEST = 3.2; // gain at 100% volume; the limiter below stops it from clipping
   let ac, out, grit;
   function boot() {
     ac = new AudioContext();
     out = ac.createGain();
-    out.gain.value = VOLUME;
-    out.connect(ac.destination);
+    const limit = ac.createDynamicsCompressor();
+    limit.threshold.value = -10; limit.ratio.value = 14; limit.attack.value = 0.002; limit.release.value = 0.2;
+    // A long, dark echo, as if from the bottom of a dungeon.
+    const len = Math.floor(ac.sampleRate * 2.4), room = ac.createBuffer(2, len, ac.sampleRate);
+    for (let c = 0; c < 2; c++) {
+      const d = room.getChannelData(c);
+      let low = 0;
+      for (let i = 0; i < len; i++) { low += ((Math.random() * 2 - 1) - low) * 0.18; d[i] = low * (1 - i / len) ** 3; }
+    }
+    const echo = ac.createConvolver(), wet = ac.createGain();
+    echo.buffer = room; wet.gain.value = 0.55;
+    out.connect(limit); out.connect(echo).connect(wet).connect(limit);
+    limit.connect(ac.destination);
     grit = ac.createWaveShaper();
-    grit.curve = Float32Array.from({ length: 257 }, (_, i) => Math.tanh((i / 128 - 1) * 3));
+    grit.curve = Float32Array.from({ length: 257 }, (_, i) => Math.tanh((i / 128 - 1) * 5));
   }
   function swell(node, t, len, vol, attack) {
     node.gain.setValueAtTime(0.0001, t);
@@ -98,7 +109,7 @@
     rattle.gain.value = 0.6; depth.gain.value = 0.4;
     lfo.type = 'triangle'; lfo.frequency.setValueAtTime(27, t); lfo.frequency.linearRampToValueAtTime(15, t + len);
     lfo.connect(depth).connect(rattle.gain); lfo.start(t); lfo.stop(t + len);
-    for (const tune of [1, 1.013, 0.5]) {
+    for (const tune of [1, 1.06, 0.5, 0.707]) { // a semitone and a tritone apart, so it never sounds right
       const o = ac.createOscillator();
       o.type = 'sawtooth';
       o.frequency.setValueAtTime(from * tune, t); o.frequency.exponentialRampToValueAtTime(to * tune, t + len);
@@ -122,27 +133,50 @@
     o.connect(g).connect(out); o.start(t); o.stop(t + 0.26);
   }
   // Wet, muffled noise.
-  function splat(at, len, vol) {
+  function splat(at, len, vol, bright = 700) {
     const t = ac.currentTime + at, n = Math.floor(ac.sampleRate * len), buf = ac.createBuffer(1, n, ac.sampleRate), d = buf.getChannelData(0);
     for (let i = 0; i < n; i++) d[i] = Math.random() * 2 - 1;
     const src = ac.createBufferSource(), f = ac.createBiquadFilter(), g = ac.createGain();
     src.buffer = buf; f.type = 'lowpass'; f.Q.value = 4;
-    f.frequency.setValueAtTime(700, t); f.frequency.exponentialRampToValueAtTime(110, t + len);
+    f.frequency.setValueAtTime(bright, t); f.frequency.exponentialRampToValueAtTime(110, t + len);
     swell(g, t, len, vol, 0.01);
     src.connect(f).connect(g).connect(out); src.start(t);
   }
+  // An inhuman shriek: high saws thrown around at random, falling as it goes.
+  function scream(at, len, from, to, vol) {
+    const t = ac.currentTime + at, g = ac.createGain(), f = ac.createBiquadFilter(), shaper = ac.createWaveShaper();
+    swell(g, t, len, vol, len / 5);
+    f.type = 'bandpass'; f.Q.value = 1.5; f.frequency.setValueAtTime(from * 2, t); f.frequency.exponentialRampToValueAtTime(to * 2, t + len);
+    shaper.curve = grit.curve;
+    for (const tune of [1, 1.07, 1.43]) {
+      const o = ac.createOscillator();
+      o.type = 'sawtooth';
+      for (let i = 0; i <= len * 40; i++) o.frequency.setValueAtTime(from * tune * (to / from) ** (i / (len * 40)) * rnd(0.86, 1.16), t + i / 40);
+      o.connect(f); o.start(t); o.stop(t + len);
+    }
+    f.connect(shaper).connect(g).connect(out);
+  }
+  // Bones: a burst of dry clicks.
+  function crack(at, vol) { for (let i = 0; i < 6; i++) splat(at + i * 0.035 + rnd(0, 0.02), 0.03, vol, 3200); }
   const AH = [420, 780], OH = [320, 620], UH = [260, 520];
   const SOUNDS = {
-    kill: () => { splat(0.5, 0.35, 0.1); thump(0.5, 150, 0.12); voice(0.55, 1.5, 98, 38, AH, 0.05); }, // timed to the blade landing
-    hit: () => [0, 0.24, 0.48, 0.76].forEach((at, i) => voice(at, i === 3 ? 0.5 : 0.2, 86 - i * 8, 62 - i * 6, OH, 0.075)), // slow laugh
-    fizzle: () => voice(0, 0.4, 70, 52, UH, 0.05),
-    card: () => { thump(0, 120, 0.06); thump(0.24, 95, 0.045); }, // heartbeat
-    level: () => [55, 65.4, 82.4].forEach((f, i) => voice(1.6 + i * 0.12, 1.9, f, f, OH, 0.02)), // low choir
+    // timed to the blade landing: blow, bones, roar and scream, body hits the floor
+    kill: () => { crack(0.48, 0.2); splat(0.5, 0.5, 0.2); thump(0.5, 160, 0.22); voice(0.55, 2, 92, 30, AH, 0.09); scream(0.6, 1.3, 760, 210, 0.028); thump(2.1, 90, 0.2); splat(2.12, 0.3, 0.1); },
+    // a blow, then a laugh that slows and sinks into a growl
+    hit: () => { thump(0, 130, 0.18); splat(0, 0.2, 0.12); [0.18, 0.4, 0.64, 0.92].forEach((at, i) => voice(at, 0.22, 80 - i * 7, 56 - i * 5, OH, 0.1)); voice(1.24, 1.2, 52, 30, AH, 0.1); },
+    // all hearts lost: it heals, and it is furious
+    rage: () => { voice(0, 2.2, 48, 104, AH, 0.11); scream(0.7, 1.5, 420, 880, 0.03); thump(0, 120, 0.2); thump(0.35, 120, 0.2); thump(0.7, 140, 0.24); },
+    fizzle: () => { voice(0, 0.7, 62, 40, UH, 0.09); splat(0.1, 0.6, 0.05, 2400); },
+    // heartbeat over a rising, sour drone
+    card: () => { [0, 0.26, 0.95, 1.21].forEach((at, i) => thump(at, i % 2 ? 95 : 120, i % 2 ? 0.14 : 0.2)); voice(0.1, 1.7, 41, 46, UH, 0.035); },
+    level: () => { [0, 0.9].forEach((d) => [98, 233, 277, 415].forEach((f, i) => thump(1.8 + d, f * 1.5, 0.06 - i * 0.01))); [41, 58, 61.5, 87].forEach((f, i) => voice(1.8 + i * 0.15, 2.6, f, f * 0.94, OH, 0.05)); },
   };
+  CS.volume = 50;
   CS.sound = (name) => {
     try {
       if (!ac) boot();
       if (ac.state === 'suspended') ac.resume();
+      out.gain.value = LOUDEST * (CS.volume / 100) ** 1.5;
       SOUNDS[name]();
     } catch { /* audio blocked */ }
   };

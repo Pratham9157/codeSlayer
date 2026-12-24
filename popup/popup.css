@@ -56,4 +56,5 @@ main .item:disabled:hover small { color: #c2aba6; }
 .badge small { display: block; }
 .badge.won { border: 1px solid #ffc145; background: #2a1a1d; color: #ffc145; }
 .set { display: flex; align-items: center; gap: 8px; padding: 4px 0; }
+input[type=range] { accent-color: #ffc145; flex: 1; }
 input[type=checkbox] { accent-color: #ffc145; width: 15px; height: 15px; }

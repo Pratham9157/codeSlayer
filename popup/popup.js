@@ -49,6 +49,8 @@ async function render() {
     return o;
   }));
   $('#spark').value = s.settings.spark;
+  $('#volume').value = s.settings.volume;
+  $('#loud').textContent = `${s.settings.volume}%`;
 }
 
 function renderZoo(s) {
@@ -75,6 +77,8 @@ function renderZoo(s) {
 
 document.querySelectorAll('[data-tab]').forEach((b) => { b.onclick = () => showTab(b.dataset.tab); });
 document.querySelectorAll('[data-s]').forEach((i) => { i.onchange = () => save((s) => { s.settings[i.dataset.s] = i.checked; }).then(render); });
+$('#volume').oninput = (e) => { $('#loud').textContent = `${e.target.value}%`; };
+$('#volume').onchange = (e) => save((s) => { s.settings.volume = Number(e.target.value); });
 $('#spark').onchange = (e) => save((s) => { s.settings.spark = e.target.value; });
 $('#leet').onclick = async (e) => { if (e.target.dataset.t) go(CS.leetHunt(await load(), e.target.dataset.t)); };
 $('#cses').onclick = async (e) => { if (e.target.dataset.t) go(CS.csesHunt(await load(), e.target.dataset.t)); };

@@ -25,6 +25,8 @@ Works in Chrome, and should work in Edge, Brave and other Chromium browsers (ver
 
 Monsters bleed more as their health drops. You can turn blood off in the settings.
 
+Turn your volume down before your first kill. The slider is in the settings too.
+
 - Every problem always hatches the same monster: one of 16 creature types with its own face, markings and colours. Each type has a signature feature, like the bat's giant fangs or the mushroom's rotten nose, and a power that changes the fight. About 1 in 12 is shiny (×1.5 XP).
 - A failed submission costs a heart. On LeetCode and CSES its health shows the share of tests still failing.
 - Lose all your hearts (usually three misses): it heals and gets angry (×0.75 XP). Compile errors are free.

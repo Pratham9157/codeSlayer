@@ -110,6 +110,7 @@
     const f = state.fights[cur.key] || CS.newFight(Date.now(), cur.key);
     const beaten = state.kills[cur.key];
     CS.blood = state.settings.blood;
+    CS.volume = state.settings.volume;
     shown = CS.wounded(creature, f.hp);
     CS.paint(mon, shown);
     // Your companion stands beside you, unless it is the one being fought.
@@ -221,6 +222,7 @@
   async function onVerdict(ev) {
     const out = await update((s) => CS.resolve(s, ev));
     if (!out) return;
+    CS.volume = state.settings.volume;
     const snd = state.settings.sound;
     const here = cur && cur.key === ev.key;
     if (out.kind === 'kill') {
@@ -229,7 +231,7 @@
       if (snd) { CS.sound('kill'); if (out.leveled) CS.sound('level'); }
       victory(ev, out);
     } else {
-      if (snd) CS.sound(out.kind);
+      if (snd) CS.sound(out.knockout ? 'rage' : out.kind);
       if (!here) { // e.g. the Codeforces "My submissions" page: bring the monster along
         visitUntil = Date.now() + 30000;
         cur = ev; creature = CS.monster(ev.key, ev.tier); CS.paint(mon, creature);
