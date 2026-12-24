@@ -1,0 +1,50 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>codeSlayer</title>
+<link rel="stylesheet" href="popup.css">
+</head>
+<body>
+<header>
+  <div class="row"><h1 id="rank"></h1><span id="streak"></span></div>
+  <div class="bar"><i id="xpbar"></i></div>
+  <div class="row dim"><span id="xptext"></span><span id="combo"></span></div>
+</header>
+<nav role="tablist">
+  <button role="tab" data-tab="hunt">Hunt</button><button role="tab" data-tab="zoo">Monsters</button><button role="tab" data-tab="arms">Weapons</button><button role="tab" data-tab="badges">Badges</button><button role="tab" data-tab="settings">Settings</button>
+</nav>
+
+<main>
+<section id="hunt">
+  <h2>Today’s bounties</h2>
+  <div id="bounties"></div>
+  <h2>Find a monster</h2>
+  <div class="find" id="leet"><span>LeetCode</span>
+    <button data-t="1">Easy</button><button data-t="2">Medium</button><button data-t="3">Hard</button></div>
+  <div class="find" id="cses"><span>CSES</span>
+    <button data-t="1">Easy</button><button data-t="2">Medium</button><button data-t="3">Hard</button><button data-t="4">Brutal</button></div>
+  <form class="find" id="cf"><label for="rating">Codeforces</label>
+    <input id="rating" type="number" min="800" max="3500" step="100" value="1200" aria-label="Codeforces rating"><button>Random problem</button></form>
+  <p id="msg" role="status"></p>
+</section>
+<section id="zoo">
+  <div id="detail"></div>
+  <div id="grid"></div>
+</section>
+<section id="arms"></section>
+<section id="badges"></section>
+<section id="settings">
+  <label class="set"><input type="checkbox" data-s="widget"> Show the monster on problem pages</label>
+  <label class="set"><input type="checkbox" data-s="cards"> Offer dares</label>
+  <label class="set"><input type="checkbox" data-s="sound"> Sound effects</label>
+  <label class="set"><input type="checkbox" data-s="sparks"> Sparks while typing</label>
+  <label class="set">Spark style <select id="spark"></select></label>
+</section>
+</main>
+<script src="../src/core.js"></script>
+<script src="../src/loot.js"></script>
+<script src="../src/cses.js"></script>
+<script src="popup.js"></script>
+</body>
+</html>

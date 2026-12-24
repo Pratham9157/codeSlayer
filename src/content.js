@@ -1,0 +1,344 @@
+// The on-page widget: ties the site adapter, game rules and effects together.
+(function () {
+  'use strict';
+  const CS = globalThis.CS;
+  const site = CS.site;
+  if (!site || window.top !== window) return;
+
+  // ---- storage ----
+  // Every change re-reads first, so two open tabs do not overwrite each other's progress.
+  let state = CS.hydrate(null);
+  let chain = Promise.resolve();
+  const alive = () => !!(globalThis.chrome && chrome.runtime && chrome.runtime.id);
+  const load = async () => CS.hydrate((await chrome.storage.local.get('codeslayer')).codeslayer);
+  function update(fn) {
+    const job = chain.then(async () => {
+      if (!alive()) return null; // the extension was reloaded; this page needs a refresh
+      const s = await load();
+      const out = fn(s);
+      await chrome.storage.local.set({ codeslayer: s });
+      state = s;
+      return out;
+    });
+    chain = job.catch(() => {});
+    return job;
+  }
+
+  // ---- DOM ----
+  const host = document.createElement('div');
+  host.id = 'codeslayer';
+  const root = host.attachShadow({ mode: 'open' });
+  const h = (tag, cls, ...kids) => { const e = document.createElement(tag); if (cls) e.className = cls; e.append(...kids); return e; };
+  const style = document.createElement('style');
+  style.textContent = `
+    :host{all:initial}
+    *{box-sizing:border-box;margin:0}
+    [hidden]{display:none!important}
+    .fx{position:fixed;inset:0;z-index:2147483646;pointer-events:none}
+    .w,.win{font:13px/1.4 "Cascadia Mono","SF Mono",Consolas,ui-monospace,monospace;color:#f2ead3}
+    button{font:inherit;color:inherit;background:none;border:0;cursor:pointer;text-align:left;padding:0}
+    button:focus-visible{outline:2px solid #ffc145;outline-offset:2px}
+    .w{position:fixed;z-index:2147483645;width:236px;background:#10231f;border:2px solid #2f5148;border-radius:10px;box-shadow:0 10px 30px #0007;user-select:none}
+    .top{display:flex;justify-content:space-between;align-items:center;padding:6px 10px;cursor:grab;color:#a9c2b8;font-size:12px;touch-action:none}
+    .top:active{cursor:grabbing}
+    .min{width:24px;height:22px;text-align:center;border-radius:5px}.min:hover{background:#24433b}
+    .arena{position:relative;height:122px;display:grid;place-items:center;background:radial-gradient(ellipse 62px 9px at 50% 108px,#0006 98%,#0000),#1b3a33}
+    .mon{width:98px;height:98px;image-rendering:pixelated;animation:bob 2.4s ease-in-out infinite}
+    .enraged .arena{background:radial-gradient(ellipse 62px 9px at 50% 108px,#0006 98%,#0000),#4d2420}
+    .enraged .mon{animation-duration:.7s}
+    .mon.lunge{animation:lunge .45s ease-out}
+    .say{position:absolute;right:0;width:236px;bottom:calc(100% + 8px);background:#f2ead3;color:#10231f;border-radius:8px;padding:7px 10px;box-shadow:0 4px 14px #0006}
+    
+    .pet{position:absolute;left:8px;bottom:8px;width:42px;height:42px;image-rendering:pixelated;animation:bob 1.3s ease-in-out infinite}
+    .pet.jump{animation:jump .4s ease-out 2}
+    .stage{position:relative;width:140px;margin:0 auto}
+    .win .slash{position:absolute;left:28px;top:-14px;width:84px;height:84px;transform-origin:20% 100%;animation:swing .55s ease-in both}
+    .loot{display:flex;align-items:center;gap:10px;text-align:left;margin-top:10px;padding:8px 10px;background:#1b3a33;border-radius:6px}
+    .win .loot canvas{width:42px;height:42px;flex:none}
+    .combo{position:absolute;right:10px;bottom:6px;color:#ffc145;font-weight:700;font-size:16px}
+    .body{padding:8px 10px 10px}
+    .name{font-weight:700;font-size:14px}.shiny .name{color:#ffe27a}
+    .sub{color:#a9c2b8;font-size:12px}
+    .hp{height:10px;background:#0a1714;border-radius:3px;margin:7px 0 6px;overflow:hidden}
+    .hp i{display:block;height:100%;background:#59d499;transition:width .5s}
+    .hp.low i{background:#ff5d4a}
+    .row{display:flex;justify-content:space-between}
+    .hearts{color:#ff5d4a;letter-spacing:2px}
+    .cards{margin-top:8px;display:grid;gap:5px}
+    .card{width:100%;padding:6px 8px;border:1px solid #2f5148;border-radius:6px;background:#17302a;font-size:12px}
+    .card:hover{border-color:#ffc145;background:#1f3d35}
+    .card b{display:flex;justify-content:space-between;font-size:13px}.card em{font-style:normal;color:#ffc145}
+    .held{margin-top:8px;padding:6px 8px;border-left:3px solid #ffc145;background:#17302a;font-size:12px}
+    .held.broken{border-color:#ff5d4a;color:#a9c2b8}
+    .link{color:#a9c2b8;text-decoration:underline;font-size:12px}.link:hover{color:#f2ead3}
+    .min-on{width:auto}.min-on .arena,.min-on .body{display:none}
+    .win{position:fixed;z-index:2147483645;left:50%;top:50%;transform:translate(-50%,-50%);width:320px;background:#10231f;border:2px solid #ffc145;border-radius:12px;padding:20px;text-align:center;box-shadow:0 20px 60px #000a;animation:pop .3s ease-out}
+    .win canvas{width:140px;height:140px;image-rendering:pixelated}
+    .win h2{font-size:18px;margin-top:6px}
+    .xp{font-size:32px;font-weight:700;color:#ffc145;margin:6px 0}
+    .win .lvl{color:#59d499;font-weight:700;margin-top:8px}
+    .btns{display:flex;gap:8px;justify-content:center;margin-top:16px}
+    .btn{padding:7px 14px;border-radius:6px;background:#ffc145;color:#10231f;font-weight:700}
+    .btn.alt{background:#24433b;color:#f2ead3}
+    @keyframes bob{50%{transform:translateY(-4px)}}
+    @keyframes lunge{40%{transform:scale(1.5) translateY(8px)}}
+    @keyframes jump{50%{transform:translate(12px,-22px)}}
+    @keyframes swing{0%{transform:rotate(-70deg);opacity:0}30%{opacity:1}65%{transform:rotate(-80deg)}100%{transform:rotate(70deg)}}
+    @keyframes pop{from{opacity:0;transform:translate(-50%,-44%)}}
+    @media (prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}}
+  `;
+  const status = h('span'), min = h('button', 'min'), top = h('div', 'top', status, min);
+  const mon = h('canvas', 'mon'), say = h('div', 'say'), combo = h('div', 'combo'), pet = h('canvas', 'pet');
+  const arena = h('div', 'arena', mon, pet, combo);
+  const name = h('div', 'name'), sub = h('div', 'sub');
+  const hpBar = h('i'), hp = h('div', 'hp', hpBar);
+  const hearts = h('span', 'hearts'), clock = h('span', 'sub');
+  const deck = h('div');
+  const w = h('div', 'w', say, top, arena, h('div', 'body', name, sub, hp, h('div', 'row', hearts, clock), deck));
+  w.hidden = say.hidden = combo.hidden = true;
+  root.append(style, w);
+  // Clicking the widget must not steal focus from the code editor.
+  w.addEventListener('mousedown', (e) => e.preventDefault());
+
+  // ---- current fight ----
+  let cur = null, creature = null, skipped = null;
+
+  function render() {
+    w.hidden = !cur || !state.settings.widget;
+    if (!cur) return;
+    const f = state.fights[cur.key] || CS.newFight(Date.now());
+    const beaten = state.kills[cur.key];
+    // Your companion stands beside you, unless it is the one being fought.
+    const ally = state.pet !== cur.key && state.kills[state.pet];
+    pet.hidden = !ally;
+    if (ally) { const a = CS.monster(state.pet, ally.tier); CS.paint(pet, a); pet.title = `${a.name}, your companion`; }
+    w.classList.toggle('shiny', creature.shiny);
+    w.classList.toggle('enraged', f.enraged);
+    const streak = CS.liveStreak(state, Date.now());
+    status.title = CS.rank(CS.levelOf(state.xp));
+    status.textContent = `Lv ${CS.levelOf(state.xp)}` + (streak ? ` · ${streak}-day streak` : '');
+    name.textContent = creature.name + (creature.shiny ? ' ✦' : '');
+    sub.textContent = `${creature.title} · ${CS.TIERS[cur.tier].label}`;
+    hpBar.style.width = f.hp + '%';
+    hp.classList.toggle('low', f.hp <= 30);
+    hp.title = `${f.hp}% health`;
+    hearts.textContent = '♥'.repeat(f.hearts) + '♡'.repeat(CS.HEARTS - f.hearts);
+    hearts.title = `${f.hearts} of ${CS.HEARTS} hearts`;
+    renderDeck(f, beaten);
+    tickClock();
+  }
+
+  function renderDeck(f, beaten) {
+    deck.replaceChildren();
+    if (beaten) return deck.append(h('div', 'held', 'Already in your collection. A rematch pays 20% XP.'));
+    if (f.card) {
+      const c = CS.CARDS[f.card];
+      const box = h('div', 'held' + (f.broken ? ' broken' : ''), h('b', '', f.broken ? `${c.name}: broken` : `${c.name} ×${c.mult}`), h('div', '', f.broken ? 'No bonus this time. The monster still counts.' : c.text(cur.tier)));
+      if (!f.broken) {
+        const drop = h('button', 'link', 'Give up this dare');
+        drop.onclick = () => breakCard(f.card);
+        box.append(drop);
+      }
+      return deck.append(box);
+    }
+    if (!state.settings.cards || f.tries || skipped === cur.key) return;
+    const box = h('div', 'cards', h('div', 'sub', 'Pick a dare for bonus XP'));
+    for (const id of CS.dealCards(cur.key, site.id, Date.now())) {
+      const c = CS.CARDS[id];
+      const b = h('button', 'card', h('b', '', c.name, h('em', '', '×' + c.mult)), c.text(cur.tier));
+      b.onclick = () => take(id);
+      box.append(b);
+    }
+    const no = h('button', 'link', 'No dare');
+    no.onclick = () => { skipped = cur.key; render(); };
+    box.append(no);
+    deck.append(box);
+  }
+
+  async function take(id) {
+    const key = cur.key;
+    await update((s) => { const f = CS.getFight(s, key, Date.now()); if (!f.card && !f.tries) { f.card = id; f.start = Date.now(); } });
+    if (state.settings.sound) CS.sound('card');
+    render();
+  }
+  async function breakCard(id) {
+    const f = cur && state.fights[cur.key];
+    if (!f || f.card !== id || f.broken) return;
+    f.broken = true; // stop repeat triggers while the save is in flight
+    const key = cur.key;
+    await update((s) => { if (s.fights[key]) s.fights[key].broken = true; });
+    speak(`${CS.CARDS[id].name} broken!`);
+    clearFog();
+    render();
+  }
+  const holding = (id) => { const f = cur && state.fights[cur.key]; return !!f && f.card === id && !f.broken; };
+
+  function tickClock() {
+    const f = cur && state.fights[cur.key];
+    if (!f) { clock.textContent = ''; return; }
+    let sec = Math.floor((Date.now() - f.start) / 1000);
+    if (holding('speedrun')) {
+      sec = CS.TIERS[cur.tier].par * 60 - sec;
+      if (sec <= 0) { breakCard('speedrun'); return; }
+    }
+    const hrs = Math.floor(sec / 3600), pad = (n) => String(n).padStart(2, '0');
+    clock.textContent = hrs >= 24 ? `${Math.floor(hrs / 24)}d` : (hrs ? hrs + ':' : '') + pad(Math.floor(sec / 60) % 60) + ':' + pad(sec % 60);
+  }
+
+  let sayTimer;
+  function speak(text) {
+    say.textContent = text; say.hidden = false;
+    clearTimeout(sayTimer);
+    sayTimer = setTimeout(() => { say.hidden = true; }, 6000);
+  }
+
+  // These sites swap problems without a page load, so watch the address.
+  let path = '', since = 0, visitUntil = 0;
+  async function locate() {
+    if (!alive()) { clearInterval(loop); host.remove(); clearFog(); return; }
+    if (location.pathname !== path) { path = location.pathname; since = Date.now(); }
+    if (document.title === 'Just a moment...') { since = Date.now(); return; } // Cloudflare check, not a problem page
+    const p = site.current();
+    if (!p) { if (cur && Date.now() > visitUntil) { cur = null; clearFog(); render(); } return; }
+    // Wait a few seconds for the difficulty to appear before settling on a default.
+    if (!p.sure && Date.now() - since < 6000 && (!cur || cur.key !== p.key)) return;
+    if (cur && cur.key === p.key && cur.tier === p.tier) return tickClock();
+    const isNew = !cur || cur.key !== p.key;
+    cur = p; creature = CS.monster(p.key, p.tier);
+    CS.paint(mon, creature);
+    if (isNew) { say.hidden = true; clearFog(); }
+    if (isNew && !state.kills[p.key] && !state.fights[p.key]) await update((s) => { CS.getFight(s, p.key, Date.now()); });
+    render();
+  }
+
+  // ---- verdicts ----
+  async function onVerdict(ev) {
+    const out = await update((s) => CS.resolve(s, ev));
+    if (!out) return;
+    const snd = state.settings.sound;
+    const here = cur && cur.key === ev.key;
+    if (out.kind === 'kill') {
+      say.hidden = true;
+      clearFog();
+      if (snd) { CS.sound('kill'); if (out.leveled) CS.sound('level'); }
+      victory(ev, out);
+    } else {
+      if (snd) CS.sound(out.kind);
+      if (!here) { // e.g. the Codeforces "My submissions" page: bring the monster along
+        visitUntil = Date.now() + 30000;
+        cur = ev; creature = CS.monster(ev.key, ev.tier); CS.paint(mon, creature);
+      }
+      speak(out.knockout ? 'Knocked out! It healed, and now it is angry.' : out.taunt);
+      if (out.kind === 'hit') { mon.classList.remove('lunge'); void mon.offsetWidth; mon.classList.add('lunge'); pet.classList.add('jump'); }
+    }
+    render();
+  }
+  pet.addEventListener('animationend', () => pet.classList.remove('jump'));
+  mon.addEventListener('animationend', () => mon.classList.remove('lunge'));
+
+  let closeWin = null;
+  function victory(ev, out) {
+    if (closeWin) closeWin();
+    const m = CS.monster(ev.key, ev.tier);
+    const c = h('canvas'); CS.paint(c, m);
+    const btns = h('div', 'btns');
+    const blade = h('canvas', 'slash'); CS.paint(blade, CS.weaponArt(state.gear.equipped));
+    const box = h('div', 'win', h('div', 'stage', c, blade), h('h2', '', `${m.name} slain`), h('div', 'sub', ev.title), h('div', 'xp', `+${out.xp} XP`), h('div', 'sub', out.parts.join(' · ')));
+    box.setAttribute('role', 'status');
+    if (out.leveled) box.append(h('div', 'lvl', `Level ${out.level}!` + (out.unlocked.length ? ` New sparks: ${out.unlocked.join(', ')}` : '')));
+    if (out.drop) {
+      const d = CS.WEAPONS[out.drop], art = h('canvas'); CS.paint(art, CS.weaponArt(out.drop));
+      box.append(h('div', 'loot', art, h('div', '', h('b', '', `${d.name} found!`), h('div', 'sub', d.text))));
+    }
+    for (const b of out.bounties) box.append(h('div', 'lvl', `Bounty: ${b.name} +${b.xp} XP`));
+    for (const b of out.badges) box.append(h('div', 'lvl', `Badge earned: ${b.name}`));
+    if (site.id === 'leetcode' || site.id === 'cses') {
+      const next = h('button', 'btn', 'Hunt another');
+      next.onclick = () => { location.href = site.id === 'cses' ? CS.csesHunt(state, ev.tier) : CS.leetHunt(state, Math.min(3, ev.tier)); };
+      btns.append(next);
+    }
+    const ok = h('button', 'btn alt', 'Close');
+    btns.append(ok); box.append(btns); root.append(box);
+    const esc = (e) => { if (e.key === 'Escape') close(); };
+    const timer = setTimeout(close, 12000);
+    function close() { clearTimeout(timer); removeEventListener('keydown', esc, true); box.remove(); closeWin = null; }
+    closeWin = close; ok.onclick = close;
+    addEventListener('keydown', esc, true);
+    setTimeout(() => { if (!box.isConnected) return; CS.shatter(m, c.getBoundingClientRect()); CS.paint(c, m, { flat: '#24433b' }); blade.remove(); }, 550);
+  }
+
+  // ---- typing: combo, sparks, fog ----
+  let hits = 0, comboTimer, fogTimer, fogged = null;
+  function clearFog() { clearTimeout(fogTimer); if (fogged) { fogged.style.filter = ''; fogged = null; } }
+  function armFog(ed) {
+    clearFog();
+    if (!holding('fog')) return;
+    fogTimer = setTimeout(() => { if (holding('fog')) { fogged = ed; ed.style.filter = 'blur(5px)'; } }, 8000);
+  }
+  async function endCombo() {
+    const best = hits; hits = 0; combo.hidden = true;
+    if (best <= state.bestCombo && best < CS.COMBO_GOAL) return;
+    const won = await update((s) => {
+      s.bestCombo = Math.max(s.bestCombo, best);
+      return [...CS.advance(s, Date.now(), { combo: best >= CS.COMBO_GOAL }).map((b) => `Bounty: ${b.name} +${b.xp} XP`), ...CS.checkBadges(s, Date.now()).map((b) => `Badge earned: ${b.name}`)];
+    });
+    if (won && won.length) speak(won.join(' · '));
+  }
+  addEventListener('keydown', (e) => {
+    if (!cur || e.repeat || e.ctrlKey || e.metaKey || e.altKey) return;
+    if (e.key.length !== 1 && !['Enter', 'Backspace', 'Tab'].includes(e.key)) return;
+    const ed = CS.editorOf(e.target);
+    if (!ed) return;
+    armFog(ed);
+    if (e.key === 'Backspace') return;
+    hits++;
+    combo.textContent = `${hits} combo`; combo.hidden = hits < 10;
+    clearTimeout(comboTimer); comboTimer = setTimeout(endCombo, 3000);
+    if (state.settings.sparks) requestAnimationFrame(() => { const p = CS.caret(ed); if (p) CS.sparks(p.x, p.y, state.settings.spark, hits); });
+  }, true);
+  addEventListener('paste', (e) => {
+    if (holding('purist') && CS.editorOf(e.target) && e.clipboardData && e.clipboardData.getData('text').length > 60) breakCard('purist');
+  }, true);
+  // Reloading also hides the page; only a real tab switch should break Monk.
+  let leaving = false;
+  addEventListener('pagehide', () => { leaving = true; });
+  addEventListener('pageshow', () => { leaving = false; });
+  document.addEventListener('visibilitychange', () => { if (document.hidden && !leaving) breakCard('monk'); });
+
+  // ---- drag and minimise (remembered per site) ----
+  const ui = JSON.parse(localStorage.getItem('codeslayer-ui') || '{"r":24,"b":72}');
+  const saveUi = () => localStorage.setItem('codeslayer-ui', JSON.stringify(ui));
+  function place() {
+    ui.r = Math.max(0, Math.min(innerWidth - 60, ui.r)); ui.b = Math.max(0, Math.min(innerHeight - 40, ui.b));
+    w.style.right = ui.r + 'px'; w.style.bottom = ui.b + 'px';
+    w.classList.toggle('min-on', !!ui.min);
+    min.textContent = ui.min ? '+' : '–';
+    min.setAttribute('aria-label', ui.min ? 'Expand codeSlayer' : 'Minimise codeSlayer');
+  }
+  min.onclick = () => { ui.min = !ui.min; saveUi(); place(); };
+  top.addEventListener('pointerdown', (e) => {
+    if (e.target === min) return;
+    const sx = e.clientX + ui.r, sy = e.clientY + ui.b;
+    top.setPointerCapture(e.pointerId);
+    const move = (m) => { ui.r = sx - m.clientX; ui.b = sy - m.clientY; place(); };
+    const up = () => { top.removeEventListener('pointermove', move); saveUi(); };
+    top.addEventListener('pointermove', move);
+    top.addEventListener('pointerup', up, { once: true });
+    top.addEventListener('pointercancel', up, { once: true });
+  });
+  addEventListener('resize', place);
+
+  // ---- go ----
+  let loop;
+  (async () => {
+    // Save the install time on first run so older submissions are ignored.
+    await update(() => {});
+    document.documentElement.append(host);
+    CS.initFx(root); place();
+    chrome.storage.onChanged.addListener((ch) => { if (ch.codeslayer) { state = CS.hydrate(ch.codeslayer.newValue); render(); } });
+    site.watch(onVerdict, () => breakCard('blind'), load);
+    loop = setInterval(locate, 1000);
+    locate();
+    setInterval(() => { if (!w.hidden) { CS.paint(mon, creature, { blink: true }); setTimeout(() => CS.paint(mon, creature), 140); } }, 4200);
+  })();
+})();

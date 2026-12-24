@@ -1,0 +1,96 @@
+'use strict';
+const $ = (q) => document.querySelector(q);
+const h = (tag, cls, ...kids) => { const e = document.createElement(tag); if (cls) e.className = cls; e.append(...kids); return e; };
+const art = (thing, opts) => { const c = document.createElement('canvas'); CS.paint(c, thing, opts); return c; };
+const load = async () => CS.hydrate((await chrome.storage.local.get('codeslayer')).codeslayer);
+async function save(fn) { const s = await load(); fn(s); await chrome.storage.local.set({ codeslayer: s }); }
+const go = (url) => chrome.tabs.create({ url });
+let chosen = null;
+
+function showTab(id) {
+  document.querySelectorAll('[data-tab]').forEach((b) => b.setAttribute('aria-selected', b.dataset.tab === id));
+  document.querySelectorAll('main > section').forEach((s) => { s.hidden = s.id !== id; });
+}
+
+async function render() {
+  const s = await load();
+  const lvl = CS.levelOf(s.xp), lo = CS.xpFor(lvl), hi = CS.xpFor(lvl + 1);
+  const streak = CS.liveStreak(s, Date.now());
+  $('#rank').textContent = CS.rank(lvl);
+  $('#streak').textContent = streak ? `${streak}-day streak` : 'No streak yet';
+  $('#xpbar').style.width = `${(100 * (s.xp - lo)) / (hi - lo)}%`;
+  $('#xptext').textContent = `Level ${lvl} · ${hi - s.xp} XP to go`;
+  $('#combo').textContent = s.bestCombo ? `Best combo ${s.bestCombo}` : '';
+
+  const today = CS.today(s, Date.now());
+  $('#bounties').replaceChildren(...today.ids.map((id) => {
+    const b = CS.BOUNTIES[id], n = today.done[id] || 0, done = n >= b.goal;
+    return h('div', 'bounty' + (done ? ' done' : ''), h('div', 'row', h('b', '', b.name), h('span', 'gold', done ? 'Paid' : `+${b.xp} XP`)), h('small', '', b.text + (b.goal > 1 ? ` (${n}/${b.goal})` : '')));
+  }));
+
+  renderZoo(s);
+
+  $('#arms').replaceChildren(...Object.entries(CS.WEAPONS).map(([id, w]) => {
+    const own = s.gear.owned.includes(id), on = s.gear.equipped === id;
+    const b = h('button', 'item', art(CS.weaponArt(id), own ? {} : { flat: '#0a1714' }), h('span', '', h('b', '', own ? w.name : '???'), h('small', '', own ? w.text : 'Not found yet. Monsters drop these.'), ...(on ? [h('small', 'gold', 'Equipped')] : [])));
+    b.disabled = !own;
+    b.setAttribute('aria-pressed', on);
+    b.onclick = async () => { await save((x) => { x.gear.equipped = id; }); render(); };
+    return b;
+  }));
+
+  $('#badges').replaceChildren(...Object.entries(CS.BADGES).map(([id, b]) => h('div', 'badge' + (s.badges[id] ? ' won' : ''), h('b', '', b.name), h('small', '', b.text))));
+
+  document.querySelectorAll('[data-s]').forEach((i) => { i.checked = s.settings[i.dataset.s]; });
+  $('#spark').replaceChildren(...CS.SPARKS.map((k) => {
+    const o = new Option(k.level > lvl ? `${k.name} (level ${k.level})` : k.name, k.id);
+    o.disabled = k.level > lvl;
+    return o;
+  }));
+  $('#spark').value = s.settings.spark;
+}
+
+function renderZoo(s) {
+  const kills = Object.entries(s.kills).sort((a, b) => b[1].at - a[1].at);
+  if (!kills.length) {
+    $('#detail').replaceChildren(h('p', 'dim', 'Empty for now. Solve any problem and its monster moves in here.'));
+    return $('#grid').replaceChildren();
+  }
+  if (!s.kills[chosen]) chosen = s.kills[s.pet] ? s.pet : kills[0][0];
+  const k = s.kills[chosen], m = CS.monster(chosen, k.tier), isPet = s.pet === chosen;
+  const open = h('button', '', 'Open'), befriend = h('button', '', isPet ? 'Dismiss' : 'Make companion');
+  open.onclick = () => go(k.url);
+  befriend.onclick = async () => { await save((x) => { x.pet = isPet ? null : chosen; }); render(); };
+  const facts = `${CS.TIERS[k.tier].label}, ${k.tries} ${k.tries === 1 ? 'try' : 'tries'}, ${k.mins} min`;
+  $('#detail').replaceChildren(art(m), h('div', '', h('p', '', h('b', '', m.name + (m.shiny ? ' ✦' : ''))), h('p', 'dim', k.title), h('p', 'dim', isPet ? `Companion: ×${CS.petMult(s).toFixed(2)} XP, ${k.bond || 0} kills together` : facts), h('div', 'acts', befriend, open)));
+  $('#grid').replaceChildren(...kills.map(([key, v]) => {
+    const c = CS.monster(key, v.tier), b = h('button', c.shiny ? 'shiny' : '', art(c));
+    b.setAttribute('aria-label', `${c.name}, ${v.title}`);
+    b.setAttribute('aria-pressed', key === chosen);
+    b.onclick = () => { chosen = key; renderZoo(s); };
+    return b;
+  }));
+}
+
+document.querySelectorAll('[data-tab]').forEach((b) => { b.onclick = () => showTab(b.dataset.tab); });
+document.querySelectorAll('[data-s]').forEach((i) => { i.onchange = () => save((s) => { s.settings[i.dataset.s] = i.checked; }); });
+$('#spark').onchange = (e) => save((s) => { s.settings.spark = e.target.value; });
+$('#leet').onclick = async (e) => { if (e.target.dataset.t) go(CS.leetHunt(await load(), e.target.dataset.t)); };
+$('#cses').onclick = async (e) => { if (e.target.dataset.t) go(CS.csesHunt(await load(), e.target.dataset.t)); };
+$('#cf').onsubmit = async (e) => {
+  e.preventDefault();
+  const want = Math.round(Number($('#rating').value) / 100) * 100;
+  $('#msg').textContent = 'Tracking a monster…';
+  try {
+    const j = await (await fetch('https://codeforces.com/api/problemset.problems')).json();
+    const s = await load();
+    const pool = j.result.problems.filter((p) => p.rating === want && !s.kills[`codeforces:${p.contestId}${p.index}`]);
+    if (!pool.length) { $('#msg').textContent = `Nothing rated ${want}. Try 800 to 3500.`; return; }
+    const p = CS.pick(Math.random, pool);
+    go(`https://codeforces.com/problemset/problem/${p.contestId}/${p.index}`);
+  } catch {
+    $('#msg').textContent = 'Codeforces did not answer. Try again in a moment.';
+  }
+};
+showTab('hunt');
+render();
