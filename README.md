@@ -23,10 +23,10 @@ Works in Chrome, and should work in Edge, Brave and other Chromium browsers (ver
 
 ## Rules
 
-- Every problem always hatches the same monster. About 1 in 12 is shiny (×1.5 XP).
+- Every problem always hatches the same monster: one of 16 creature types with its own face, markings and colours. Each type has a signature feature, like the bat's giant fangs or the mushroom's big nose, and a power that changes the fight. About 1 in 12 is shiny (×1.5 XP).
 - A failed submission costs a heart. On LeetCode and CSES its health shows the share of tests still failing.
-- Three misses: it heals and gets angry (×0.75 XP). Compile errors are free.
-- Accepted: it joins your collection. Solving it again pays 20%.
+- Lose all your hearts (usually three misses): it heals and gets angry (×0.75 XP). Compile errors are free.
+- Accepted: it joins your collection. Solving it again usually pays 20%.
 - **Dares** are optional challenges that multiply XP.
 - **Weapons** drop from new kills. Each one gives bonus XP in its own situation.
 - **Companions** are slain monsters you bring along. Their bonus grows from ×1.05 to ×1.20.
@@ -39,7 +39,8 @@ Progress stays in your browser (`chrome.storage.local`). The extension has no se
 
 ## Files
 
-- `src/core.js`: fights, XP, dares, taunts, monster art.
+- `src/core.js`: fights, XP, dares, taunts.
+- `src/monsters.js`: the 16 creature types, their looks and their powers.
 - `src/loot.js`: weapons, companions, bounties, badges, ranks.
 - `src/cses.js`: CSES difficulty groups.
 - `src/sites.js`: how each site's problem and verdict are read.

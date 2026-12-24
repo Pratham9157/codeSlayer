@@ -1,7 +1,7 @@
 // Weapons, companions, daily bounties, badges and ranks. Pure logic, like core.js.
 (function (root) {
   'use strict';
-  if (typeof module !== 'undefined' && !(root.CS && root.CS.monster)) require('./core.js');
+  if (typeof module !== 'undefined' && !(root.CS && root.CS.monster)) require('./monsters.js');
   const CS = root.CS;
 
   // b blade, l light, g grip, a accent. 12x12, outlined automatically.
@@ -33,16 +33,16 @@
   function weaponArt(id) {
     const w = WEAPONS[id] || WEAPONS.twig;
     const code = { '.': 0, b: 1, g: 2, a: 3, l: 4 };
-    const blank = Array(CS.SIZE).fill(0);
+    const blank = Array(14).fill(0);
     const grid = [blank, ...SHAPES[w.shape].map((r) => [0, ...[...r].map((c) => code[c]), 0]), blank];
     return { grid: CS.outline(grid), palette: { 1: w.c[0], 2: '#a0692f', 3: w.a, 4: w.c[1], 5: '#0b1715' } };
   }
   // The first kill always drops a weapon; tougher monsters drop more. The legendary needs a
   // Hard kill or 25 monsters slain.
-  function rollWeapon(s, tier, rand) {
+  function rollWeapon(s, tier, rand, sure) {
     const n = Object.keys(s.kills).length;
     const left = Object.keys(WEAPONS).filter((id) => !s.gear.owned.includes(id) && (!WEAPONS[id].legendary || tier >= 3 || n >= 25));
-    if (!left.length || (n > 1 && rand() > [0, 0.3, 0.4, 0.55, 0.75][tier])) return null;
+    if (!left.length || (n > 1 && !sure && rand() > [0, 0.3, 0.4, 0.55, 0.75][tier])) return null;
     const bag = left.flatMap((id) => Array(WEAPONS[id].legendary ? 1 : 4).fill(id));
     const id = CS.pick(rand, bag);
     s.gear.owned.push(id);
@@ -97,6 +97,7 @@
     brutal: { name: 'Touch Grass', text: 'Slay a Brutal', test: (s) => list(s).some(([, k]) => k.tier >= 4) },
     shiny: { name: 'Ooh, Shiny', text: 'Slay a shiny', test: (s) => list(s).some(([key, k]) => CS.monster(key, k.tier).shiny) },
     roam: { name: 'World Tour', text: 'Slay on 3 different sites', test: (s) => new Set(list(s).map(([, k]) => k.site)).size >= 3 },
+    zoo: { name: 'Zoologist', text: 'Collect all 16 creature types', test: (s) => new Set(list(s).map(([key, k]) => CS.monster(key, k.tier).species)).size >= CS.SPECIES.length },
     week: { name: 'No Days Off', text: 'Reach a 7-day streak', test: (s) => s.streak.count >= 7 },
     month: { name: 'Send Help', text: 'Reach a 30-day streak', test: (s) => s.streak.count >= 30 },
     stubborn: { name: 'Stubborn', text: 'Slay an angry monster', test: (s) => s.stats.comebacks >= 1 },

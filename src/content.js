@@ -43,13 +43,13 @@
     .top:active{cursor:grabbing}
     .min{width:24px;height:22px;text-align:center;border-radius:5px}.min:hover{background:#24433b}
     .arena{position:relative;height:122px;display:grid;place-items:center;background:radial-gradient(ellipse 62px 9px at 50% 108px,#0006 98%,#0000),#1b3a33}
-    .mon{width:98px;height:98px;image-rendering:pixelated;animation:bob 2.4s ease-in-out infinite}
+    .mon{width:100px;height:100px;image-rendering:pixelated;animation:bob 2.4s ease-in-out infinite}
     .enraged .arena{background:radial-gradient(ellipse 62px 9px at 50% 108px,#0006 98%,#0000),#4d2420}
     .enraged .mon{animation-duration:.7s}
     .mon.lunge{animation:lunge .45s ease-out}
     .say{position:absolute;right:0;width:236px;bottom:calc(100% + 8px);background:#f2ead3;color:#10231f;border-radius:8px;padding:7px 10px;box-shadow:0 4px 14px #0006}
     
-    .pet{position:absolute;left:8px;bottom:8px;width:42px;height:42px;image-rendering:pixelated;animation:bob 1.3s ease-in-out infinite}
+    .pet{position:absolute;left:8px;bottom:8px;width:40px;height:40px;image-rendering:pixelated;animation:bob 1.3s ease-in-out infinite}
     .pet.jump{animation:jump .4s ease-out 2}
     .stage{position:relative;width:140px;margin:0 auto}
     .win .slash{position:absolute;left:28px;top:-14px;width:84px;height:84px;transform-origin:20% 100%;animation:swing .55s ease-in both}
@@ -64,6 +64,7 @@
     .hp.low i{background:#ff5d4a}
     .row{display:flex;justify-content:space-between}
     .hearts{color:#ff5d4a;letter-spacing:2px}
+    .power{margin-top:7px;font-size:12px}
     .cards{margin-top:8px;display:grid;gap:5px}
     .card{width:100%;padding:6px 8px;border:1px solid #2f5148;border-radius:6px;background:#17302a;font-size:12px}
     .card:hover{border-color:#ffc145;background:#1f3d35}
@@ -92,9 +93,9 @@
   const arena = h('div', 'arena', mon, pet, combo);
   const name = h('div', 'name'), sub = h('div', 'sub');
   const hpBar = h('i'), hp = h('div', 'hp', hpBar);
-  const hearts = h('span', 'hearts'), clock = h('span', 'sub');
+  const hearts = h('span', 'hearts'), clock = h('span', 'sub'), power = h('div', 'power');
   const deck = h('div');
-  const w = h('div', 'w', say, top, arena, h('div', 'body', name, sub, hp, h('div', 'row', hearts, clock), deck));
+  const w = h('div', 'w', say, top, arena, h('div', 'body', name, sub, hp, h('div', 'row', hearts, clock), power, deck));
   w.hidden = say.hidden = combo.hidden = true;
   root.append(style, w);
   // Clicking the widget must not steal focus from the code editor.
@@ -106,7 +107,7 @@
   function render() {
     w.hidden = !cur || !state.settings.widget;
     if (!cur) return;
-    const f = state.fights[cur.key] || CS.newFight(Date.now());
+    const f = state.fights[cur.key] || CS.newFight(Date.now(), cur.key);
     const beaten = state.kills[cur.key];
     // Your companion stands beside you, unless it is the one being fought.
     const ally = state.pet !== cur.key && state.kills[state.pet];
@@ -122,15 +123,17 @@
     hpBar.style.width = f.hp + '%';
     hp.classList.toggle('low', f.hp <= 30);
     hp.title = `${f.hp}% health`;
-    hearts.textContent = '♥'.repeat(f.hearts) + '♡'.repeat(CS.HEARTS - f.hearts);
-    hearts.title = `${f.hearts} of ${CS.HEARTS} hearts`;
+    hearts.textContent = '♥'.repeat(f.hearts) + '♡'.repeat(Math.max(0, CS.heartsOf(cur.key) - f.hearts));
+    hearts.title = `${f.hearts} of ${CS.heartsOf(cur.key)} hearts`;
+    const t = CS.TRAITS[creature.species];
+    power.replaceChildren(h('b', '', `${t.type} power: ${t.name}`), h('div', 'sub', t.text));
     renderDeck(f, beaten);
     tickClock();
   }
 
   function renderDeck(f, beaten) {
     deck.replaceChildren();
-    if (beaten) return deck.append(h('div', 'held', 'Already in your collection. A rematch pays 20% XP.'));
+    if (beaten) return deck.append(h('div', 'held', `Already in your collection. A rematch pays ${(CS.TRAITS[creature.species].rematch || 0.2) * 100}% XP.`));
     if (f.card) {
       const c = CS.CARDS[f.card];
       const box = h('div', 'held' + (f.broken ? ' broken' : ''), h('b', '', f.broken ? `${c.name}: broken` : `${c.name} ×${c.mult}`), h('div', '', f.broken ? 'No bonus this time. The monster still counts.' : c.text(cur.tier)));

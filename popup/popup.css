@@ -35,7 +35,7 @@ input[type=number] { width: 76px; }
 #msg { color: #ffc145; font-size: 12px; }
 
 #detail { display: flex; gap: 12px; align-items: center; min-height: 104px; margin-bottom: 12px; padding: 10px; background: #1b3a33; border-radius: 6px; }
-#detail canvas { width: 76px; height: 76px; flex: none; }
+#detail canvas { width: 80px; height: 80px; flex: none; }
 #detail p { overflow-wrap: anywhere; }
 #detail .acts { display: flex; gap: 6px; margin-top: 6px; }
 #grid { display: grid; grid-template-columns: repeat(6, 1fr); gap: 6px; }

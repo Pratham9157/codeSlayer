@@ -62,7 +62,7 @@ function renderZoo(s) {
   open.onclick = () => go(k.url);
   befriend.onclick = async () => { await save((x) => { x.pet = isPet ? null : chosen; }); render(); };
   const facts = `${CS.TIERS[k.tier].label}, ${k.tries} ${k.tries === 1 ? 'try' : 'tries'}, ${k.mins} min`;
-  $('#detail').replaceChildren(art(m), h('div', '', h('p', '', h('b', '', m.name + (m.shiny ? ' ✦' : ''))), h('p', 'dim', k.title), h('p', 'dim', isPet ? `Companion: ×${CS.petMult(s).toFixed(2)} XP, ${k.bond || 0} kills together` : facts), h('div', 'acts', befriend, open)));
+  $('#detail').replaceChildren(art(m), h('div', '', h('p', '', h('b', '', m.name + (m.shiny ? ' ✦' : ''))), h('p', 'dim', k.title), h('p', 'dim', `${CS.TRAITS[m.species].type}: ${CS.TRAITS[m.species].name}`), h('p', 'dim', isPet ? `Companion: ×${CS.petMult(s).toFixed(2)} XP, ${k.bond || 0} kills together` : facts), h('div', 'acts', befriend, open)));
   $('#grid').replaceChildren(...kills.map(([key, v]) => {
     const c = CS.monster(key, v.tier), b = h('button', c.shiny ? 'shiny' : '', art(c));
     b.setAttribute('aria-label', `${c.name}, ${v.title}`);

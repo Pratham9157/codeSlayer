@@ -56,10 +56,10 @@
   // Break a monster into its own pixels.
   CS.shatter = (m, rect) => {
     if (calm.matches) return;
-    const px = rect.width / CS.SIZE;
+    const px = rect.width / m.grid.length;
     m.grid.forEach((row, y) => row.forEach((v, x) => {
       if (!v) return;
-      const dx = x - 6.5, dy = y - 6.5;
+      const mid = (m.grid.length - 1) / 2, dx = x - mid, dy = y - mid;
       add({ x: rect.left + (x + 0.5) * px, y: rect.top + (y + 0.5) * px, vx: dx * rnd(25, 75), vy: dy * rnd(20, 60) - rnd(80, 260), vr: rnd(-8, 8), color: m.palette[v], size: px, ttl: rnd(0.9, 1.7) });
     }));
   };
