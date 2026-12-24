@@ -1,5 +1,5 @@
 // Twice a day, asks GitHub for the newest release and flags it if it is newer than this copy.
-importScripts('core.js');
+importScripts('core.js', 'lock.js');
 
 const LATEST = 'https://api.github.com/repos/Pratham9157/codeSlayer/releases/latest';
 

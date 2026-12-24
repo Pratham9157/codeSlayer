@@ -83,15 +83,15 @@
   function fresh(now = Date.now()) {
     return {
       v: 1, installed: now, xp: 0, bestCombo: 0,
-      streak: { count: 0, last: '' }, days: {}, kills: {}, fights: {}, seen: [],
-      gear: { owned: ['twig'], equipped: 'twig' }, pet: null, bounty: null, badges: {}, stats: { dares: 0, comebacks: 0 },
+      streak: { count: 0, last: '' }, days: {}, kills: {}, fights: {}, seen: [], pending: {},
+      gear: { owned: ['twig'], equipped: 'twig' }, pet: null, bounty: null, badges: {}, stats: { dares: 0, broken: 0, comebacks: 0 },
       settings: { sound: true, volume: 50, sparks: true, spark: 'embers', cards: true, widget: true, blood: true },
     };
   }
   function hydrate(raw) {
     const f = fresh();
     if (!raw || raw.v !== 1) return f;
-    return { ...f, ...raw, settings: { ...f.settings, ...raw.settings } };
+    return { ...f, ...raw, stats: { ...f.stats, ...raw.stats }, settings: { ...f.settings, ...raw.settings } };
   }
 
   const xpFor = (level) => 60 * (level - 1) ** 2;
@@ -137,17 +137,32 @@
     return true;
   }
 
+  // Marks a dare as lost. `why` is 'time' when the clock ran out: a submission sent before
+  // that may still be waiting for its result.
+  function breakDare(s, key, why = true) {
+    const f = s.fights[key];
+    if (!f || !f.card || f.broken) return false;
+    f.broken = why;
+    s.stats.broken++;
+    return true;
+  }
+
   // Apply one final verdict. Mutates s and returns what happened, or null if already counted.
   // ev: { site, key, title, url, tier, id, verdict: ac|wa|tle|mle|re|ce, passed?, total?, at? }
   function resolve(s, ev, now = Date.now(), rand = Math.random) {
     const loot = root.CS;
     const id = `${ev.site}:${ev.id}`;
+    delete s.pending[id];
     if (s.seen.includes(id)) return null;
     s.seen.push(id);
-    if (s.seen.length > 300) s.seen.splice(0, s.seen.length - 300);
+    if (s.seen.length > 500) s.seen.splice(0, s.seen.length - 500);
 
     const at = ev.at || now;
     const f = getFight(s, ev.key, at);
+    // A late result from before this fight was opened: a dare taken since then does not apply.
+    // The minute of slack allows for the judge's clock differing from ours.
+    if (at < f.start - 60000) { f.start = at; f.card = null; f.broken = false; }
+    if (f.broken === 'time' && at - f.start <= TIERS[ev.tier].par * 60000) { f.broken = false; s.stats.broken--; }
     const m = root.CS.monster(ev.key, ev.tier);
     if (ev.verdict === 'ce') return { kind: 'fizzle', taunt: pick(Math.random, TAUNTS.ce), fight: f };
     f.tries++;
@@ -158,21 +173,23 @@
       // Health tracks the best run so far: 80 of 100 tests passed leaves it at 20.
       const frac = ev.total ? ev.passed / ev.total : ev.passed ? 1 - 1 / (1 + ev.passed / 8) : 0;
       f.hp = Math.min(f.hp, Math.max(3, Math.round(100 * (1 - (trait.armor ? frac / 2 : frac)))));
-      if (f.card === 'oneshot' || (f.card === 'twoshot' && f.tries >= 2)) f.broken = true;
+      const lost = (f.card === 'oneshot' || (f.card === 'twoshot' && f.tries >= 2)) && breakDare(s, ev.key) ? CARDS[f.card].name : null;
       const knockout = f.hearts <= 0;
       if (knockout) { f.hearts = loot.heartsOf(ev.key); f.hp = 100; f.enraged = true; }
       else if (trait.regrow) f.hp = Math.min(100, f.hp + trait.regrow);
       loot.checkBadges(s, now);
-      return { kind: 'hit', knockout, taunt: pick(Math.random, TAUNTS[ev.verdict] || TAUNTS.wa), fight: f };
+      return { kind: 'hit', knockout, lost, taunt: pick(Math.random, TAUNTS[ev.verdict] || TAUNTS.wa), fight: f };
     }
 
-    const today = dayKey(now);
-    if (s.streak.last !== today) {
-      s.streak = { count: s.streak.last === yesterday(now) ? s.streak.count + 1 : 1, last: today };
+    // Late results belong to the day they were submitted.
+    const today = dayKey(at);
+    if (s.streak.last < today) {
+      s.streak = { count: s.streak.last === yesterday(at) ? s.streak.count + 1 : 1, last: today };
     }
     s.days[today] = (s.days[today] || 0) + 1;
 
     const rematch = !!s.kills[ev.key];
+    const lost = !cardHeld(f, ev.tier, at) && breakDare(s, ev.key) ? CARDS[f.card].name : null;
     const parts = [];
     let xp = TIERS[ev.tier].xp;
     const times = (mult, label) => { xp *= mult; parts.push(label); };
@@ -211,7 +228,7 @@
     const badges = loot.checkBadges(s, now);
     const level = levelOf(s.xp);
     return {
-      kind: 'kill', rematch, xp, parts, level, leveled: level > before, drop, bounties, badges, tries: f.tries,
+      kind: 'kill', rematch, lost, xp, parts, level, leveled: level > before, drop, bounties, badges, tries: f.tries,
       unlocked: SPARKS.filter((k) => k.level > before && k.level <= level).map((k) => k.name),
     };
   }
@@ -234,7 +251,7 @@
     return `https://leetcode.com/problems/${pick(Math.random, left.length ? left : all)}/`;
   }
 
-  const api = { HEARTS, TIERS, CARDS, SPARKS, TAUNTS, LEET, hash, rng, pick, outline, paint, blood: true, fresh, hydrate, xpFor, levelOf, dayKey, liveStreak, newFight, getFight, dealCards, cardHeld, resolve, newer, ratingTier, leetHunt, csesHunt };
+  const api = { HEARTS, TIERS, CARDS, SPARKS, TAUNTS, LEET, hash, rng, pick, outline, paint, blood: true, fresh, hydrate, xpFor, levelOf, dayKey, liveStreak, newFight, getFight, dealCards, cardHeld, breakDare, resolve, newer, ratingTier, leetHunt, csesHunt };
   root.CS = Object.assign(root.CS || {}, api);
   if (typeof module !== 'undefined') module.exports = api;
 })(globalThis);

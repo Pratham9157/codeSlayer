@@ -21,6 +21,10 @@ Works in Chrome, and should work in Edge, Brave and other Chromium browsers (ver
 
 **To update:** from version 1.2.1, codeSlayer tells you when a new version is out, with a NEW badge on its icon. Download the new zip, replace the files in the same folder, then click the reload icon on codeSlayer in `chrome://extensions`. Keeping the same folder keeps your progress.
 
+## Keeping your progress
+
+Disabling codeSlayer keeps your progress. **Removing it deletes everything.** To keep a copy, or to move to another browser or to the Chrome Web Store version, open the popup's Settings tab and use **Export progress**, then **Import progress** in the new place. Importing replaces the progress already there. Edited or damaged files are refused.
+
 ## Rules
 
 Monsters bleed more as their health drops. You can turn blood off in the settings.
@@ -32,6 +36,7 @@ Turn your volume down before your first kill. The slider is in the settings too.
 - Lose all your hearts (usually three misses): it heals and gets angry (×0.75 XP). Compile errors are free.
 - Accepted: it joins your collection. Solving it again usually pays 20%.
 - **Dares** are optional challenges that multiply XP.
+- **Contests:** on a live contest page codeSlayer switches itself off: no monster, no sounds, nothing added to the page. On LeetCode and CodeChef it stays off on all contest pages, and those submissions are not counted. Codeforces and AtCoder results count once the contest is over and you open the site again (on AtCoder, your submissions page), for up to a week.
 - **Weapons** drop from new kills. Each one gives bonus XP in its own situation.
 - **Companions** are slain monsters you bring along. Their bonus grows from ×1.05 to ×1.20.
 - **Bounties** are three small goals that change every day.
@@ -39,7 +44,7 @@ Turn your volume down before your first kill. The slider is in the settings too.
 
 ## Privacy
 
-Progress stays in your browser (`chrome.storage.local`). The extension has no server and never reads or sends your code. It makes two kinds of requests: to Codeforces' public API, for your recent verdicts and random problems, and to GitHub twice a day, to check for a new version. Neither includes your progress. Full details are in the [privacy policy](PRIVACY.md).
+Progress stays in your browser (`chrome.storage.local`). The extension has no server and never reads or sends your code. It makes three kinds of requests: to LeetCode or CodeChef, for the result of a submission whose tab you closed early, to Codeforces' public API, for your recent verdicts, contest status and random problems, and to GitHub twice a day, to check for a new version. None of them include your progress. Full details are in the [privacy policy](PRIVACY.md).
 
 ## Files
 
@@ -48,6 +53,8 @@ Progress stays in your browser (`chrome.storage.local`). The extension has no se
 - `src/loot.js`: weapons, companions, bounties, badges, ranks.
 - `src/cses.js`: CSES difficulty groups.
 - `src/sites.js`: how each site's problem and verdict are read.
+- `src/store.js`, `src/lock.js`: saving progress, one tab at a time.
+- `src/backup.js`: exporting and importing progress.
 - `src/background.js`: checks for new versions.
 - `src/hook.js`: spots LeetCode and CodeChef verdicts in the page's own traffic.
 - `src/fx.js`, `src/content.js`: effects and the on-page widget.

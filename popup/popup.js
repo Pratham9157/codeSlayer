@@ -2,8 +2,7 @@
 const $ = (q) => document.querySelector(q);
 const h = (tag, cls, ...kids) => { const e = document.createElement(tag); if (cls) e.className = cls; e.append(...kids); return e; };
 const art = (thing, opts) => { const c = document.createElement('canvas'); CS.paint(c, thing, opts); return c; };
-const load = async () => CS.hydrate((await chrome.storage.local.get('codeslayer')).codeslayer);
-async function save(fn) { const s = await load(); fn(s); await chrome.storage.local.set({ codeslayer: s }); }
+const load = CS.load, save = CS.update;
 const go = (url) => chrome.tabs.create({ url });
 let chosen = null;
 
@@ -20,7 +19,8 @@ async function render() {
   $('#streak').textContent = streak ? `${streak}-day streak` : 'No streak yet';
   $('#xpbar').style.width = `${(100 * (s.xp - lo)) / (hi - lo)}%`;
   $('#xptext').textContent = `Level ${lvl} · ${hi - s.xp} XP to go`;
-  $('#combo').textContent = s.bestCombo ? `Best combo ${s.bestCombo}` : '';
+  const { dares, broken } = s.stats;
+  $('#combo').textContent = [s.bestCombo && `Best combo ${s.bestCombo}`, (dares || broken) && `Dares ${dares} won, ${broken} lost`].filter(Boolean).join(' · ');
 
   const today = CS.today(s, Date.now());
   $('#bounties').replaceChildren(...today.ids.map((id) => {
@@ -97,6 +97,51 @@ $('#cf').onsubmit = async (e) => {
     $('#msg').textContent = 'Codeforces did not answer. Try again in a moment.';
   }
 };
+// ---- backup ----
+const day = (t) => new Date(t).toLocaleDateString(undefined, { day: 'numeric', month: 'short', year: 'numeric' });
+const sum = (s) => { const n = Object.keys(s.kills).length; return `level ${CS.levelOf(s.xp)} with ${n} ${n === 1 ? 'monster' : 'monsters'}`; };
+const note = (text) => { $('#note').textContent = text; };
+let ready = null;
+function ask(backup) {
+  ready = backup;
+  $('#confirm').hidden = !backup;
+}
+$('#export').onclick = async () => {
+  ask(null);
+  const url = URL.createObjectURL(new Blob([await CS.toBackup(await load())], { type: 'application/json' }));
+  const a = h('a'); a.href = url; a.download = `codeSlayer-progress-${CS.dayKey(Date.now())}.json`; a.click();
+  setTimeout(() => URL.revokeObjectURL(url), 10000);
+  note('Saved to your downloads.');
+};
+// A file window can close the popup and lose the choice, so importing happens in a full tab.
+const inTab = location.hash === '#import';
+$('#import').onclick = () => {
+  if (!inTab) return go(chrome.runtime.getURL('popup/popup.html#import'));
+  ask(null); note(''); $('#file').click();
+};
+$('#file').onchange = async (e) => {
+  const file = e.target.files[0];
+  e.target.value = ''; // so the same file can be chosen again
+  if (!file) return;
+  ask(null); note('');
+  try {
+    if (file.size > 2e7) throw new Error('That is not a codeSlayer backup file.');
+    const b = await CS.fromBackup(await file.text());
+    $('#confirm p').textContent = `This backup${b.saved ? ` from ${day(b.saved)}` : ''} is ${sum(b.progress)}. It will replace what you have here: ${sum(await load())}.`;
+    ask(b);
+  } catch (err) { note(err.message); }
+};
+$('#cancel').onclick = () => { ask(null); note('Nothing was changed.'); };
+$('#replace').onclick = async () => {
+  if (!ready) return;
+  const { progress } = ready;
+  ask(null);
+  try {
+    // Submissions being judged right now still count towards the restored progress.
+    const done = await save((s) => { const { pending } = s; Object.assign(s, progress, { pending }); });
+    note(done ? 'Progress restored.' : 'codeSlayer was reloaded. Refresh this page and try again.');
+  } catch { note('Could not save it. Your progress was not changed.'); }
+};
 chrome.storage.local.get('update').then(({ update: u }) => {
   const mine = chrome.runtime.getManifest().version;
   if (!u || !CS.newer(u.version, mine)) return;
@@ -104,5 +149,7 @@ chrome.storage.local.get('update').then(({ update: u }) => {
   $('#update span').textContent = `Version ${u.version} is out. You have ${mine}.`;
   $('#update button').onclick = () => go('https://github.com/Pratham9157/codeSlayer/releases/latest');
 });
-showTab('hunt');
+chrome.storage.onChanged.addListener((ch) => { if (ch.codeslayer) render(); }); // a result can land while this is open
+showTab(inTab ? 'settings' : 'hunt');
+if (inTab) note('Click Import progress and choose your backup file.');
 render();

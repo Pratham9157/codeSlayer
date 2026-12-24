@@ -8,20 +8,10 @@
   // ---- storage ----
   // Every change re-reads first, so two open tabs do not overwrite each other's progress.
   let state = CS.hydrate(null);
-  let chain = Promise.resolve();
-  const alive = () => !!(globalThis.chrome && chrome.runtime && chrome.runtime.id);
-  const load = async () => CS.hydrate((await chrome.storage.local.get('codeslayer')).codeslayer);
-  function update(fn) {
-    const job = chain.then(async () => {
-      if (!alive()) return null; // the extension was reloaded; this page needs a refresh
-      const s = await load();
-      const out = fn(s);
-      await chrome.storage.local.set({ codeslayer: s });
-      state = s;
-      return out;
-    });
-    chain = job.catch(() => {});
-    return job;
+  async function update(fn) {
+    const r = await CS.update(fn);
+    if (r) state = r.state;
+    return r && r.out;
   }
 
   // ---- DOM ----
@@ -47,8 +37,8 @@
     .enraged .arena{background:radial-gradient(ellipse 66px 9px at 50% 126px,#4a070c 98%,#0000),#5c1414}
     .enraged .mon{animation-duration:.7s}
     .mon.lunge{animation:lunge .45s steps(5)}
-    .say{position:absolute;right:0;width:236px;bottom:calc(100% + 8px);background:#f2ead3;color:#171012;padding:7px 10px;box-shadow:0 4px 14px #0006}
-    
+    .say{position:absolute;right:-2px;width:236px;bottom:calc(100% + 8px);background:#f2ead3;color:#171012;padding:7px 10px;box-shadow:0 4px 14px #0006}
+    .say.under{bottom:auto;top:calc(100% + 8px)}.say.left{right:auto;left:-2px}
     .pet{position:absolute;left:8px;bottom:8px;width:40px;height:40px;image-rendering:pixelated;animation:bob 1.1s steps(2) infinite}
     .pet.jump{animation:jump .4s ease-out 2}
     .stage{position:relative;width:140px;margin:0 auto}
@@ -133,6 +123,7 @@
     power.replaceChildren(h('b', '', `${t.type} power: ${t.name}`), h('div', 'sub', t.text));
     renderDeck(f, beaten);
     tickClock();
+    place();
   }
 
   function renderDeck(f, beaten) {
@@ -165,17 +156,19 @@
   async function take(id) {
     const key = cur.key;
     await update((s) => { const f = CS.getFight(s, key, Date.now()); if (!f.card && !f.tries) { f.card = id; f.start = Date.now(); } });
-    if (state.settings.sound) CS.sound('card');
+    play('card');
     render();
   }
-  async function breakCard(id) {
-    const f = cur && state.fights[cur.key];
-    if (!f || f.card !== id || f.broken) return;
-    f.broken = true; // stop repeat triggers while the save is in flight
+  async function breakCard(id, why) {
+    if (!holding(id)) return;
     const key = cur.key;
-    await update((s) => { if (s.fights[key]) s.fights[key].broken = true; });
-    speak(`${CS.CARDS[id].name} broken!`);
+    state.fights[key].broken = why || true; // stop repeat triggers while the save is in flight
     clearFog();
+    const first = await update((s) => CS.breakDare(s, key, why));
+    if (first) { // false if another tab already reported it
+      play('broken');
+      speak(`${CS.CARDS[id].name} broken!`);
+    }
     render();
   }
   const holding = (id) => { const f = cur && state.fights[cur.key]; return !!f && f.card === id && !f.broken; };
@@ -186,15 +179,28 @@
     let sec = Math.floor((Date.now() - f.start) / 1000);
     if (holding('speedrun')) {
       sec = CS.TIERS[cur.tier].par * 60 - sec;
-      if (sec <= 0) { breakCard('speedrun'); return; }
+      if (sec <= 0) { breakCard('speedrun', 'time'); return; }
     }
     const hrs = Math.floor(sec / 3600), pad = (n) => String(n).padStart(2, '0');
     clock.textContent = hrs >= 24 ? `${Math.floor(hrs / 24)}d` : (hrs ? hrs + ':' : '') + pad(Math.floor(sec / 60) % 60) + ':' + pad(sec % 60);
   }
 
+  // Several results can land together; one sound is enough for the batch, unless a bigger one follows.
+  const LOUD = ['card', 'fizzle', 'broken', 'hit', 'rage', 'kill'];
+  let lastSound = { at: 0, rank: 0 };
+  function play(sound) {
+    if (!state.settings.sound) return;
+    const rank = LOUD.indexOf(sound);
+    if (Date.now() - lastSound.at < 1500 && rank <= lastSound.rank && sound !== 'card') return;
+    lastSound = { at: Date.now(), rank };
+    CS.volume = state.settings.volume;
+    CS.sound(sound);
+  }
+
   let sayTimer;
   function speak(text, ms = 6000) {
     say.textContent = text; say.hidden = false;
+    place();
     clearTimeout(sayTimer);
     sayTimer = setTimeout(() => { say.hidden = true; }, ms);
   }
@@ -210,7 +216,18 @@
   // These sites swap problems without a page load, so watch the address.
   let path = '', since = 0, visitUntil = 0;
   async function locate() {
-    if (!alive()) { clearInterval(loop); host.remove(); clearFog(); return; }
+    if (!CS.alive()) { // the extension was reloaded or updated: this page can no longer save anything
+      clearInterval(loop); clearFog();
+      if (w.hidden) return host.remove();
+      ui.min = min.hidden = true; status.textContent = 'codeSlayer';
+      speak('codeSlayer was updated. Refresh this page to keep fighting.', 864e5);
+      return;
+    }
+    if (site.contest()) { // leave contest pages exactly as the site made them
+      cur = null; clearFog(); if (closeWin) closeWin(); w.hidden = true; host.remove();
+      return;
+    }
+    if (!host.isConnected) document.documentElement.append(host);
     if (location.pathname !== path) { path = location.pathname; since = Date.now(); }
     if (document.title === 'Just a moment...') { since = Date.now(); return; } // Cloudflare check, not a problem page
     const p = site.current();
@@ -231,21 +248,20 @@
   async function onVerdict(ev) {
     const out = await update((s) => CS.resolve(s, ev));
     if (!out) return;
-    CS.volume = state.settings.volume;
-    const snd = state.settings.sound;
+    if (site.contest()) return; // counted, but silent
     const here = cur && cur.key === ev.key;
     if (out.kind === 'kill') {
       say.hidden = true;
       clearFog();
-      if (snd) { CS.sound('kill'); if (out.leveled) CS.sound('level'); }
+      play('kill'); if (out.leveled && state.settings.sound) CS.sound('level');
       victory(ev, out);
     } else {
-      if (snd) CS.sound(out.knockout ? 'rage' : out.kind);
+      play(out.knockout ? 'rage' : out.kind);
       if (!here) { // e.g. the Codeforces "My submissions" page: bring the monster along
         visitUntil = Date.now() + 30000;
         cur = ev; creature = CS.monster(ev.key, ev.tier); CS.paint(mon, creature);
       }
-      speak(out.knockout ? 'Knocked out! It healed, and now it is angry.' : out.taunt);
+      speak((out.knockout ? 'Knocked out! It healed, and now it is angry.' : out.taunt) + (out.lost ? ` ${out.lost} broken!` : ''));
       if (out.kind === 'hit') { mon.classList.remove('lunge'); void mon.offsetWidth; mon.classList.add('lunge'); pet.classList.add('jump'); }
     }
     render();
@@ -262,6 +278,7 @@
     const blade = h('canvas', 'slash'); CS.paint(blade, CS.weaponArt(state.gear.equipped));
     const box = h('div', 'win', h('div', 'stage', c, blade), h('h2', '', `${m.name} slain`), h('div', 'sub', ev.title), h('div', 'xp', `+${out.xp} XP`), h('div', 'sub', out.parts.join(' · ')));
     box.setAttribute('role', 'status');
+    if (out.lost) box.append(h('div', 'sub', `${out.lost} was lost: no dare bonus`));
     if (out.leveled) box.append(h('div', 'lvl', `Level ${out.level}!` + (out.unlocked.length ? ` New sparks: ${out.unlocked.join(', ')}` : '')));
     if (out.drop) {
       const d = CS.WEAPONS[out.drop], art = h('canvas'); CS.paint(art, CS.weaponArt(out.drop));
@@ -277,8 +294,11 @@
     const ok = h('button', 'btn alt', 'Close');
     btns.append(ok); box.append(btns); root.append(box);
     const esc = (e) => { if (e.key === 'Escape') close(); };
-    const timer = setTimeout(close, 12000);
-    function close() { clearTimeout(timer); removeEventListener('keydown', esc, true); box.remove(); closeWin = null; }
+    // Stay up until someone has actually seen it: the tab may be in the background.
+    let timer;
+    const seen = () => { if (!document.hidden && !timer) timer = setTimeout(close, 12000); };
+    document.addEventListener('visibilitychange', seen); seen();
+    function close() { clearTimeout(timer); document.removeEventListener('visibilitychange', seen); removeEventListener('keydown', esc, true); box.remove(); closeWin = null; }
     closeWin = close; ok.onclick = close;
     addEventListener('keydown', esc, true);
     setTimeout(() => { if (!box.isConnected) return; CS.shatter(m, c.getBoundingClientRect()); CS.paint(c, m, { flat: '#3a2328' }); blade.remove(); }, 550);
@@ -323,19 +343,27 @@
   document.addEventListener('visibilitychange', () => { if (document.hidden && !leaving) breakCard('monk'); });
 
   // ---- drag and minimise (remembered per site) ----
-  const ui = JSON.parse(localStorage.getItem('codeslayer-ui') || '{"r":24,"b":72}');
-  const saveUi = () => localStorage.setItem('codeslayer-ui', JSON.stringify(ui));
+  const ui = { r: 24, b: 72, min: false };
+  try {
+    const old = JSON.parse(localStorage.getItem('codeslayer-ui')) || {};
+    for (const k of ['r', 'b']) if (Number.isFinite(old[k])) ui[k] = old[k];
+    ui.min = !!old.min;
+  } catch { /* blocked or damaged: use the defaults */ }
+  const saveUi = () => { try { localStorage.setItem('codeslayer-ui', JSON.stringify(ui)); } catch { /* blocked */ } };
   function place() {
-    ui.r = Math.max(0, Math.min(innerWidth - 60, ui.r)); ui.b = Math.max(0, Math.min(innerHeight - 40, ui.b));
-    w.style.right = ui.r + 'px'; w.style.bottom = ui.b + 'px';
     w.classList.toggle('min-on', !!ui.min);
+    // Keep all of it on screen, whatever its size right now, without forgetting where it was put.
+    const right = Math.max(0, Math.min(innerWidth - w.offsetWidth, ui.r)), bottom = Math.max(0, Math.min(innerHeight - w.offsetHeight, ui.b));
+    w.style.right = right + 'px'; w.style.bottom = bottom + 'px';
+    say.classList.toggle('under', innerHeight - bottom - w.offsetHeight < say.offsetHeight + 8);
+    say.classList.toggle('left', innerWidth - right < 236);
     min.textContent = ui.min ? '+' : '–';
     min.setAttribute('aria-label', ui.min ? 'Expand codeSlayer' : 'Minimise codeSlayer');
   }
   min.onclick = () => { ui.min = !ui.min; saveUi(); place(); };
   top.addEventListener('pointerdown', (e) => {
     if (e.target === min) return;
-    const sx = e.clientX + ui.r, sy = e.clientY + ui.b;
+    const sx = e.clientX + parseFloat(w.style.right), sy = e.clientY + parseFloat(w.style.bottom);
     top.setPointerCapture(e.pointerId);
     const move = (m) => { ui.r = sx - m.clientX; ui.b = sy - m.clientY; place(); };
     const up = () => { top.removeEventListener('pointermove', move); saveUi(); };
@@ -350,10 +378,9 @@
   (async () => {
     // Save the install time on first run so older submissions are ignored.
     await update(() => {});
-    document.documentElement.append(host);
-    CS.initFx(root); place();
+    CS.initFx(root);
     chrome.storage.onChanged.addListener((ch) => { if (ch.codeslayer) { state = CS.hydrate(ch.codeslayer.newValue); render(); } });
-    site.watch(onVerdict, () => breakCard('blind'), load);
+    site.watch(onVerdict, () => breakCard('blind'), CS.load);
     loop = setInterval(locate, 1000);
     locate();
     setInterval(() => { if (!w.hidden) { CS.paint(mon, shown, { blink: true }); setTimeout(() => CS.paint(mon, shown), 140); } }, 4200);

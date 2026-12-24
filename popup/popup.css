@@ -39,7 +39,7 @@ input[type=number] { width: 76px; }
 #detail { display: flex; gap: 12px; align-items: center; min-height: 104px; margin-bottom: 12px; padding: 10px; background: #2a1a1d; }
 #detail canvas { width: 80px; height: 80px; flex: none; }
 #detail p { overflow-wrap: anywhere; }
-#detail .acts { display: flex; gap: 6px; margin-top: 6px; }
+.acts { display: flex; gap: 6px; margin-top: 6px; }
 #grid { display: grid; grid-template-columns: repeat(6, 1fr); gap: 6px; }
 #grid button { padding: 4px; background: #2a1a1d; border-color: #3a2328; }
 #grid button.shiny { border-color: #ffe27a; background: #3d3a1d; }
@@ -57,6 +57,10 @@ main .item:disabled:hover small { color: #c2aba6; }
 .badge { padding: 8px 10px; border: 1px dashed #5f383e; color: #c2aba6; }
 .badge small { display: block; }
 .badge.won { border: 1px solid #ffc145; background: #2a1a1d; color: #ffc145; }
+.gap { margin-top: 16px; }
+#note { margin-top: 8px; white-space: normal; }
+#confirm { margin-top: 8px; padding: 10px; background: #2a1a1d; border-left: 3px solid #ffc145; }
+#confirm p + p { margin-top: 6px; }
 .set { display: flex; align-items: center; gap: 8px; padding: 4px 0; }
 input[type=range] { accent-color: #ffc145; flex: 1; }
 input[type=checkbox] { accent-color: #ffc145; width: 15px; height: 15px; }

@@ -43,12 +43,23 @@
   <label class="set">Volume <input type="range" id="volume" min="5" max="100" step="5"> <span id="loud"></span></label>
   <label class="set"><input type="checkbox" data-s="sparks"> Sparks while typing</label>
   <label class="set">Spark style <select id="spark"></select></label>
+  <h2 class="gap">Your progress</h2>
+  <p class="dim">Removing codeSlayer deletes your progress. Keep a backup file to bring it back, or to move to another browser.</p>
+  <div class="acts"><button id="export">Export progress</button><button id="import">Import progress</button></div>
+  <input type="file" id="file" accept=".json,application/json" hidden>
+  <p id="note" class="gold" role="status"></p>
+  <div id="confirm" hidden>
+    <p></p>
+    <div class="acts"><button id="replace">Replace my progress</button><button id="cancel">Cancel</button></div>
+  </div>
 </section>
 </main>
 <script src="../src/core.js"></script>
+<script src="../src/store.js"></script>
 <script src="../src/monsters.js"></script>
 <script src="../src/loot.js"></script>
 <script src="../src/cses.js"></script>
+<script src="../src/backup.js"></script>
 <script src="popup.js"></script>
 </body>
 </html>

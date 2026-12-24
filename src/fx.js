@@ -184,6 +184,8 @@
     hit: () => { thump(0, 85, 0.22); growl(0.05, 1.9, 0.8, { pitch: 64 }); },
     // all hearts lost: the same throat, longer, louder and climbing into a scream
     rage: () => { growl(0, 3.2, 1, { pitch: 60, rise: 1.45, swellFor: 0.65 }); growl(0.4, 2.8, 0.6, { pitch: 88, rise: 1.4, swellFor: 0.6 }); scream(1.7, 1.3, 430, 820, 0.14); [0.3, 1, 1.6, 2.1].forEach((at) => thump(at, 90, 0.2)); },
+    // a dare lost: two falling thuds and a short, low grumble
+    broken: () => { thump(0, 120, 0.3); thump(0.22, 80, 0.3); growl(0.3, 1.2, 0.6, { pitch: 56 }); },
     fizzle: () => growl(0, 1.1, 0.65, { pitch: 70, swellFor: 0.4 }),
     // heartbeat, with something breathing behind you
     card: () => { [0, 0.28, 1.05, 1.33].forEach((at, i) => thump(at, i % 2 ? 80 : 95, i % 2 ? 0.2 : 0.28)); growl(0.3, 1.9, 0.4, { pitch: 55, swellFor: 0.5 }); },
@@ -193,7 +195,11 @@
   CS.sound = (name) => {
     try {
       if (!ac) boot();
-      if (ac.state === 'suspended') ac.resume();
+      if (ac.state === 'suspended') {
+        // Browsers may hold sound back until the page is clicked; it then plays on that first click.
+        ac.resume();
+        for (const type of ['pointerdown', 'keydown']) addEventListener(type, () => ac.resume(), { once: true, capture: true });
+      }
       out.gain.value = LOUDEST * (CS.volume / 100) ** 1.5;
       SOUNDS[name]();
     } catch { /* audio blocked */ }
