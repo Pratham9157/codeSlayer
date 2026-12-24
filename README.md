@@ -1,13 +1,25 @@
 # codeSlayer
 
-A Chrome extension that turns coding problems into monster fights. Works on LeetCode, Codeforces, AtCoder, CodeChef and CSES.
+**Turn coding problems into monster fights.** Every problem on LeetCode, Codeforces, AtCoder, CodeChef and CSES hatches its own pixel monster. Solve the problem to slay it, collect it, and win weapons.
+
+### [⬇ Download codeSlayer.zip](https://github.com/Pratham9157/codeSlayer/releases/latest/download/codeSlayer.zip)
+
+![A monster beside a CSES problem, with three dares to choose from](docs/fight.png)
+
+| Slay it | Collect it |
+| --- | --- |
+| ![Victory window with XP and a weapon drop](docs/victory.png) | ![Popup showing the monster collection](docs/monsters.png) |
 
 ## Install
 
-1. Download or clone this repo.
+Works in Chrome, and should work in Edge, Brave and other Chromium browsers (version 111 or newer).
+
+1. [Download codeSlayer.zip](https://github.com/Pratham9157/codeSlayer/releases/latest/download/codeSlayer.zip) and unzip it somewhere permanent. The browser runs the extension from that folder, so don't delete it.
 2. Open `chrome://extensions` and turn on **Developer mode** (top right).
-3. Click **Load unpacked** and choose this folder.
-4. Open a problem. After changing any code, reload the extension there and refresh the page.
+3. Click **Load unpacked** and choose the unzipped `codeSlayer` folder, the one with `manifest.json` inside.
+4. Open any problem. Refresh the tab if it was already open.
+
+**To update:** download the new zip, replace the files in the same folder, then click the reload icon on codeSlayer in `chrome://extensions`. Keeping the same folder keeps your progress.
 
 ## Rules
 
@@ -35,4 +47,12 @@ Progress stays in your browser (`chrome.storage.local`). The extension has no se
 - `src/fx.js`, `src/content.js`: effects and the on-page widget.
 - `popup/`: the extension's popup.
 
-Run the rule tests with `node --test tests/`.
+Run the rule tests with `node --test tests/`. There is no build step: load the repo folder itself as the unpacked extension.
+
+## Contributing
+
+Ideas and bug reports are welcome in [Issues](https://github.com/Pratham9157/codeSlayer/issues). If a verdict is not picked up, include the site and what its result page says.
+
+## License
+
+Released under the [MIT License](LICENSE). codeSlayer is not affiliated with any of the sites it works on.
