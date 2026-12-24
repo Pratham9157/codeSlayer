@@ -19,7 +19,7 @@ Works in Chrome, and should work in Edge, Brave and other Chromium browsers (ver
 3. Click **Load unpacked** and choose the unzipped `codeSlayer` folder, the one with `manifest.json` inside.
 4. Open any problem. Refresh the tab if it was already open.
 
-**To update:** from version 1.3.0, codeSlayer tells you when a new version is out, with a NEW badge on its icon. Download the new zip, replace the files in the same folder, then click the reload icon on codeSlayer in `chrome://extensions`. Keeping the same folder keeps your progress.
+**To update:** from version 1.2.1, codeSlayer tells you when a new version is out, with a NEW badge on its icon. Download the new zip, replace the files in the same folder, then click the reload icon on codeSlayer in `chrome://extensions`. Keeping the same folder keeps your progress.
 
 ## Rules
 
