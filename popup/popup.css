@@ -27,6 +27,9 @@ main button:hover { background: #ffc145; border-color: #ffc145; color: #171012; 
 main button:hover small { color: inherit; }
 :focus-visible { outline: 2px solid #ffc145; outline-offset: 2px; }
 
+#wound { margin-bottom: 18px; padding: 8px 10px; background: #3a1218; border-left: 3px solid #ff5d4a; }
+#wound p { color: #c2aba6; font-size: 12px; }
+#wound .done { color: #a9c25a; }
 #bounties { margin-bottom: 18px; display: grid; gap: 6px; }
 .bounty { padding: 7px 10px; background: #2a1a1d; border-left: 3px solid #5f383e; }
 .bounty.done { border-color: #a9c25a; }

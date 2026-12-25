@@ -6,6 +6,9 @@
   const CS = globalThis.CS;
   const $ = (q) => document.querySelector(q);
   const WEEK = 7 * 864e5; // how far back late results still count
+  // Submissions from before this do not count. The minute of slack is for judges whose clock runs
+  // behind yours, or shows whole seconds only.
+  const since = (installed) => Math.max(installed - 60000, Date.now() - WEEK);
   const words = (slug) => slug.split('-').map((w) => w[0].toUpperCase() + w.slice(1)).join(' ');
 
   // Runs check() now, and again while it says something is still being judged (or fails), slower and
@@ -158,7 +161,7 @@
       const j = await (await fetch(`/api/user.status?handle=${encodeURIComponent(handle)}&from=1&count=50`)).json();
       if (j.status === 'FAILED') throw new Error(j.comment); // busy: try again shortly
       const { installed, seen } = await getState();
-      const recent = (j.result || []).filter((x) => x.creationTimeSeconds * 1000 > Math.max(installed, Date.now() - WEEK) && !seen.includes('codeforces:' + x.id));
+      const recent = (j.result || []).filter((x) => x.creationTimeSeconds * 1000 > since(installed) && !seen.includes('codeforces:' + x.id));
       if (!phases && recent.some((x) => !cfFinal(x, {}) || (x.author && x.author.participantType === 'VIRTUAL'))) {
         const list = await (await fetch('/api/contest.list?gym=false')).json();
         phases = Object.fromEntries((list.result || []).map((c) => [c.id, c]));
@@ -221,7 +224,7 @@
         const task = row.querySelector('a[href*="/tasks/"]'), link = row.querySelector('a[href*="/submissions/"]:not([href*="/submissions/me"])');
         const label = row.querySelector('.label'), at = siteTime((row.querySelector('time') || row).textContent);
         const id = link && (link.getAttribute('href').match(/\/submissions\/(\d+)/) || [])[1];
-        if (!task || !id || !label || !at || at < Math.max(installed, Date.now() - WEEK) || seen.includes('atcoder:' + id)) continue;
+        if (!task || !id || !label || !at || at < since(installed) || seen.includes('atcoder:' + id)) continue;
         const word = label.textContent.trim(), v = AC[word];
         const m = task.getAttribute('href').match(/\/contests\/([\w-]+)\/tasks\/([\w-]+)/);
         const problem = acProblem(m[1], m[2], task.textContent.trim());
@@ -307,7 +310,7 @@
       const { installed, seen } = await getState(), now = Date.now(), key = 'cses:' + id;
       if (seen.includes(key)) return false;
       if (me && r.sender && r.sender !== me.textContent.trim()) { skip.add(id); return false; } // someone else's
-      if (r.at && r.at < Math.max(installed, now - WEEK)) { await CS.update((s) => { s.seen.push(key); delete s.pending[key]; }); return false; }
+      if (r.at && r.at < since(installed)) { await CS.update((s) => { s.seen.push(key); delete s.pending[key]; }); return false; }
       const at = r.at ? Math.min(r.at, now) : now, problem = csesProblem(r.task, r.title);
       if (!r.verdict) { await remember(problem, id, at); return true; }
       await emit({ ...problem, id, verdict: r.verdict, passed: r.passed, total: r.total, at });
@@ -327,7 +330,7 @@
       const ids = new Set((await waitingOn('cses', getState)).map((p) => p.id));
       for (const a of list.querySelectorAll('.sidebar a[href*="/problemset/result/"]')) {
         // A day of slack: the result page has the exact time.
-        if (siteTime(a.textContent, CSES_ZONE) > Math.max(installed, Date.now() - WEEK) - 864e5) ids.add(a.getAttribute('href').match(/\/result\/(\d+)/)[1]);
+        if (siteTime(a.textContent, CSES_ZONE) > since(installed) - 864e5) ids.add(a.getAttribute('href').match(/\/result\/(\d+)/)[1]);
       }
       if (here && Date.now() - opened > 30000) ids.add(here); else ids.delete(here);
       let again = !!here && Date.now() - opened < 30000 && !seen.includes('cses:' + here), failed = null;

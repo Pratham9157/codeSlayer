@@ -47,6 +47,9 @@ Turn your volume down before your first kill. The slider is in the settings too.
 - Lose all your hearts (usually three misses): it heals and gets angry (×0.75 XP). Compile errors are free.
 - Accepted: it joins your collection. Solving it again usually pays 20%.
 - **Dares** are optional challenges that multiply XP.
+- **Don't leave it hungry.** Three hours after you started, or after your last submission, the timer stops, any dare is lost and the monster eats you. It warns you 15 minutes before.
+- **Wounds:** once eaten, you get no dares and ×0.75 XP until you finish two small healing tasks. Slaying the monster that ate you heals you at once.
+- **Opened by mistake?** Close the problem within 30 seconds and it never happened.
 - **Contests:** on a live contest page codeSlayer switches itself off: no monster, no sounds, nothing added to the page. On LeetCode and CodeChef it stays off on all contest pages, and those submissions are not counted. Codeforces and AtCoder results count once the contest is over and you open the site again (on AtCoder, that problem or your submissions page), for up to a week.
 - **Weapons** drop from new kills. Each one gives bonus XP in its own situation.
 - **Companions** are slain monsters you bring along. Their bonus grows from ×1.05 to ×1.20.
@@ -59,9 +62,9 @@ Progress stays in your browser (`chrome.storage.local`). The extension has no se
 
 ## Files
 
-- `src/core.js`: fights, XP, dares, taunts.
+- `src/core.js`: fights, XP, dares, being eaten, taunts.
 - `src/monsters.js`: the 16 creature types, their looks and their powers.
-- `src/loot.js`: weapons, companions, bounties, badges, ranks.
+- `src/loot.js`: weapons, companions, bounties, healing, badges, ranks.
 - `src/cses.js`: CSES difficulty groups.
 - `src/sites.js`: how each site's problem and verdict are read.
 - `src/store.js`, `src/lock.js`: saving progress, one tab at a time.

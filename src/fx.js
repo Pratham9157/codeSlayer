@@ -180,6 +180,13 @@
       o.connect(g).connect(out); o.start(t); o.stop(t + len);
     });
   }
+  // A short, round note that slides: a gulp.
+  function blip(at, from, to, len, vol) {
+    const t = ac.currentTime + at, o = ac.createOscillator(), g = ac.createGain();
+    o.frequency.setValueAtTime(from, t); o.frequency.exponentialRampToValueAtTime(to, t + len);
+    swell(g, t, len, vol, len * 0.4);
+    o.connect(g).connect(out); o.start(t); o.stop(t + len);
+  }
   // One "ha" of a deep, mocking laugh: a puff of breath, then an open throat.
   function ha(at, pitch, len, vol) {
     const t = ac.currentTime + at, g = ac.createGain();
@@ -223,6 +230,10 @@
     rage: () => { growl(0, 3.2, 1, { pitch: 60, rise: 1.45, swellFor: 0.65 }); growl(0.4, 2.8, 0.6, { pitch: 88, rise: 1.4, swellFor: 0.6 }); scream(1.7, 1.3, 430, 820, 0.18); [0.3, 1, 1.6, 2.1].forEach((at) => thump(at, 90, 0.2)); },
     // glass: a dare lost, one sharp crack and the pieces falling
     broken: () => { gust(0, 0.12, 1, 'highpass', 2500, 1200, { attack: 0.002 }); for (let i = 0; i < 9; i++) ring(0.03 + i * rnd(0.05, 0.075), rnd(1700, 4200), rnd(0.15, 0.4), 0.16, [1, 1.52, 2.33]); },
+    // jaws: three crunching bites, a gulp, and two falling bells
+    eaten: () => { [0, 0.3, 0.6].forEach((at) => { gust(at, 0.2, 1.6, 'bandpass', 1900, 600, { q: 1.4, attack: 0.004 }); gust(at + 0.09, 0.08, 1, 'bandpass', 3200, 1500, { q: 1, attack: 0.003 }); }); blip(1.05, 260, 620, 0.16, 0.3); ring(1.45, 466, 1.4, 0.07, [1, 2.4, 3.9]); ring(1.95, 440, 2, 0.07, [1, 2.4, 3.9]); },
+    // harp: a quick, warm run upwards, after whatever healed you
+    heal: () => [523.3, 659.3, 784, 1046.5, 1318.5].forEach((f, i) => ring(1.6 + i * 0.09, f, 1.4, 0.16, [1, 2, 3])),
     // flame: a spark going out
     fizzle: () => gust(0, 0.8, 0.6, 'bandpass', 5000, 700, { q: 0.8, attack: 0.03 }),
     // heartbeat: a card slides over, then two slow beats

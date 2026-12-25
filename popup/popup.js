@@ -22,6 +22,15 @@ async function render() {
   const { dares, broken } = s.stats;
   $('#combo').textContent = [s.bestCombo && `Best combo ${s.bestCombo}`, (dares || broken) && `Dares ${dares} won, ${broken} lost`].filter(Boolean).join(' · ');
 
+  CS.settle(s, Date.now()); // only on this copy: the next problem page saves and announces it
+  const w = s.wound;
+  $('#wound').hidden = !w;
+  if (w) {
+    const name = CS.monster(w.by, w.tier).name, back = h('button', '', `Go to ${name}`);
+    back.onclick = () => go(w.url);
+    $('#wound').replaceChildren(h('b', '', `${name} ate you`), h('p', '', 'No dares and ×0.75 XP until you heal:'), ...CS.healList(w).map((t) => h('div', t.done ? 'done' : '', `${t.done ? '☑' : '☐'} ${t.text}${t.goal > 1 ? ` (${t.n}/${t.goal})` : ''}`)), h('p', '', `Or slay ${name} to heal at once.`), ...(w.url ? [h('div', 'acts', back)] : []));
+  }
+
   const today = CS.today(s, Date.now());
   $('#bounties').replaceChildren(...today.ids.map((id) => {
     const b = CS.BOUNTIES[id], n = today.done[id] || 0, done = n >= b.goal;

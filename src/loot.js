@@ -87,6 +87,30 @@
     return won;
   }
 
+  // ---- healing: after a monster has eaten you ----
+  const HEALS = {
+    meal: { text: 'Slay a new monster', goal: 1 },
+    snack: { text: 'Slay a new Easy monster', goal: 1 },
+    bandage: { text: 'Submit 2 solutions, right or wrong', goal: 2 },
+    stretch: { text: 'Solve a problem from your collection again', goal: 1 },
+  };
+  // The same bite always gives the same tasks, so the popup and the page agree.
+  function hurt(s, { key, at, title, url, tier }) {
+    const r = CS.rng(CS.hash(`wound${key}${at}`));
+    const ids = [CS.pick(r, ['meal', 'snack']), CS.pick(r, Object.keys(s.kills).length >= 3 ? ['bandage', 'stretch'] : ['bandage'])];
+    return { by: key, at, title: title || '', url: url || '', tier: tier || 2, ids, done: {} };
+  }
+  // facts: { healId: true } for whatever just happened. True if that was the last thing you needed.
+  function mend(s, at, facts) {
+    const w = s.wound;
+    if (!w || at < w.at) return false;
+    for (const id of w.ids) if (facts[id]) w.done[id] = Math.min(HEALS[id].goal, (w.done[id] || 0) + 1);
+    if (!w.ids.every((id) => w.done[id] >= HEALS[id].goal)) return false;
+    s.wound = null;
+    return true;
+  }
+  const healList = (w) => w.ids.map((id) => ({ text: HEALS[id].text, goal: HEALS[id].goal, n: w.done[id] || 0, done: (w.done[id] || 0) >= HEALS[id].goal }));
+
   const list = (s) => Object.entries(s.kills);
   const BADGES = {
     first: { name: 'First Blood', text: 'Slay a monster', test: (s) => list(s).length >= 1 },
@@ -115,7 +139,7 @@
   const RANKS = [[30, 'codeSlayer'], [23, 'Segment Tree Paladin'], [17, 'DP Sorcerer'], [12, 'Graph Warden'], [8, 'Stack Knight'], [5, 'Array Ranger'], [3, 'Loop Squire'], [1, 'Print Peasant']];
   const rank = (level) => RANKS.find(([l]) => level >= l)[1];
 
-  const api = { WEAPONS, weaponArt, rollWeapon, petMult, COMBO_GOAL, BOUNTIES, today, advance, BADGES, checkBadges, rank };
+  const api = { WEAPONS, weaponArt, rollWeapon, petMult, COMBO_GOAL, BOUNTIES, today, advance, HEALS, hurt, mend, healList, BADGES, checkBadges, rank };
   Object.assign(CS, api);
   if (typeof module !== 'undefined') module.exports = CS;
 })(globalThis);

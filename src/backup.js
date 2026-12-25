@@ -47,12 +47,22 @@
       title: text(v.title, k), url: link(v.url, siteOf(k)), site: siteOf(k), tier: Number(v.tier), at: num(v.at, now), tries: int(v.tries, 1), mins: int(v.mins, 1), ...(v.bond > 0 && { bond: int(v.bond) }),
     }));
     s.fights = keep(p.fights, problem, (v, k) => {
-      const f = obj(v), max = CS.heartsOf(k);
+      const f = obj(v), max = CS.heartsOf(k), a = obj(f.about);
+      const shape = (x) => ({
+        hearts: Math.max(1, int(x.hearts, max, max)), hp: Math.max(1, num(x.hp, 100, 100)),
+        enraged: x.enraged === true, card: Object.hasOwn(CS.CARDS, x.card) ? x.card : null, broken: x.broken === 'time' ? 'time' : x.broken === true,
+      });
       return {
-        start: Math.min(now, num(f.start, now)), tries: int(f.tries, 0), hearts: Math.max(1, int(f.hearts, max, max)), hp: Math.max(1, num(f.hp, 100, 100)),
-        enraged: f.enraged === true, card: Object.hasOwn(CS.CARDS, f.card) ? f.card : null, broken: f.broken === 'time' ? 'time' : f.broken === true,
+        start: Math.min(now, num(f.start, now)), tries: int(f.tries, 0), ...shape(f),
+        ...(f.last > 0 && { last: Math.min(now, num(f.last, now)) }), ...(f.eaten > 0 && { eaten: num(f.eaten, now), was: shape(obj(f.was)) }),
+        ...(CS.TIERS[a.tier] && { about: { title: text(a.title, k), url: link(a.url, siteOf(k)), tier: Number(a.tier) } }),
       };
     });
+    s.fights = CS.letGo(s.fights, now); // time spent in a file does not count against you
+    const w = obj(p.wound);
+    if (problem(String(w.by)) && CS.TIERS[w.tier] && Array.isArray(w.ids) && w.ids.length === 2 && w.ids.every((id) => Object.hasOwn(CS.HEALS, id))) {
+      s.wound = { by: w.by, at: Math.min(now, num(w.at, now)), title: text(w.title, w.by), url: w.url ? link(w.url, siteOf(w.by)) : '', tier: Number(w.tier), ids: [...w.ids], done: keep(w.done, (k) => w.ids.includes(k), (v, k) => int(v, 0, CS.HEALS[k].goal)) };
+    }
     s.seen = (Array.isArray(p.seen) ? p.seen : []).filter((x) => typeof x === 'string' && x.length < 100).slice(-500);
     const owned = Array.isArray(obj(p.gear).owned) ? p.gear.owned.filter((id) => Object.hasOwn(CS.WEAPONS, id)) : [];
     s.gear.owned = [...new Set(['twig', ...owned])];

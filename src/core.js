@@ -84,14 +84,16 @@
     return {
       v: 1, installed: now, xp: 0, bestCombo: 0,
       streak: { count: 0, last: '' }, days: {}, kills: {}, fights: {}, seen: [], pending: {},
-      gear: { owned: ['twig'], equipped: 'twig' }, pet: null, bounty: null, badges: {}, stats: { dares: 0, broken: 0, comebacks: 0 },
+      gear: { owned: ['twig'], equipped: 'twig' }, pet: null, bounty: null, wound: null, badges: {}, stats: { dares: 0, broken: 0, comebacks: 0 },
       settings: { sound: true, volume: 50, sparks: true, spark: 'embers', cards: true, widget: true, blood: true },
     };
   }
   function hydrate(raw) {
     const f = fresh();
     if (!raw || raw.v !== 1) return f;
-    return { ...f, ...raw, stats: { ...f.stats, ...raw.stats }, settings: { ...f.settings, ...raw.settings } };
+    // Fights from before monsters could eat you get no penalty for it.
+    const fights = 'wound' in raw ? raw.fights : letGo(raw.fights);
+    return { ...f, ...raw, fights, stats: { ...f.stats, ...raw.stats }, settings: { ...f.settings, ...raw.settings } };
   }
 
   const xpFor = (level) => 60 * (level - 1) ** 2;
@@ -108,9 +110,11 @@
   function newFight(now, key) {
     return { start: now, tries: 0, hearts: root.CS.heartsOf(key), hp: 100, enraged: false, card: null, broken: false };
   }
-  function getFight(s, key, now) {
+  // `about` is the problem: it lets a monster be drawn and found again when you are elsewhere.
+  function getFight(s, key, now, about) {
     if (!s.fights[key]) {
       s.fights[key] = newFight(now, key);
+      if (about) s.fights[key].about = { title: about.title, url: about.url, tier: about.tier };
       // Abandoned fights should not pile up in storage forever.
       const keys = Object.keys(s.fights);
       if (keys.length > 200) {
@@ -147,6 +151,50 @@
     return true;
   }
 
+  // ---- being eaten: a monster left alone for too long wins ----
+  const EATEN_AFTER = 3 * 36e5;
+  // Counted from the start or the last submission, including one that is still being judged.
+  function deadline(s, key) {
+    const f = s.fights[key];
+    return Math.max(f.start, f.last || 0, ...Object.values(s.pending || {}).filter((p) => p.key === key).map((p) => p.at)) + EATEN_AFTER;
+  }
+  const overdue = (s, now) => Object.keys(s.fights).filter((k) => !s.fights[k].eaten && now >= deadline(s, k));
+  const snapshot = ({ card, broken, hearts, hp, enraged }) => ({ card, broken, hearts, hp, enraged });
+  // Ends every fight that has run out of time. Returns the ones that ate you, latest last. However
+  // many there are, you carry one wound at a time.
+  function settle(s, now, keys = overdue(s, now)) {
+    const lost = [];
+    for (const key of keys) {
+      const f = s.fights[key];
+      if (s.kills[key]) { delete s.fights[key]; continue; } // only a rematch
+      const at = deadline(s, key);
+      f.was = snapshot(f);
+      breakDare(s, key);
+      Object.assign(f, { eaten: at, hearts: root.CS.heartsOf(key), hp: 100, enraged: true });
+      lost.push({ key, at, ...f.about });
+    }
+    lost.sort((a, b) => a.at - b.at);
+    if (lost.length && !s.wound) s.wound = root.CS.hurt(s, lost[lost.length - 1]);
+    return lost;
+  }
+  // Starts over against a monster that ate you. Your tries still count.
+  function fightAgain(s, key, now) {
+    const f = s.fights[key];
+    if (!f || !f.eaten || s.wound) return;
+    delete f.eaten; delete f.was; delete f.last;
+    Object.assign(f, { start: now, card: null, broken: false });
+  }
+  // Quietly stops old timers: no wound, and nothing at all is kept of problems never attempted.
+  function letGo(fights, now = Date.now()) {
+    const out = {};
+    for (const [key, f] of Object.entries(fights || {})) {
+      const end = Math.max(f.start, f.last || 0) + EATEN_AFTER;
+      if (f.eaten || now < end) out[key] = f;
+      else if (f.tries) out[key] = { ...f, was: snapshot(f), eaten: end };
+    }
+    return out;
+  }
+
   // Apply one final verdict. Mutates s and returns what happened, or null if already counted.
   // ev: { site, key, title, url, tier, id, verdict: ac|wa|tle|mle|re|ce, passed?, total?, at? }
   function resolve(s, ev, now = Date.now(), rand = Math.random) {
@@ -158,16 +206,26 @@
     if (s.seen.length > 500) s.seen.splice(0, s.seen.length - 500);
 
     const at = ev.at || now;
+    // Sent after time ran out, before any page noticed: it ate you first.
+    if (overdue(s, at).includes(ev.key)) settle(s, at, [ev.key]);
     // A miss from before the win, heard about only now: that fight is over.
     if (ev.verdict !== 'ac' && s.kills[ev.key] && at < s.kills[ev.key].at) return null;
-    const f = getFight(s, ev.key, at);
+    const f = getFight(s, ev.key, at, ev);
+    if (f.eaten && at <= f.eaten) {
+      // Sent before it ate you, heard about only now. A win, or a miss that kept the fight going, undoes it.
+      if (ev.verdict !== 'ac' && at + EATEN_AFTER <= now) { if (ev.verdict !== 'ce') f.tries++; return null; }
+      if (f.was.card && !f.was.broken && f.broken) s.stats.broken--;
+      if (s.wound && s.wound.by === ev.key && s.wound.at === f.eaten) s.wound = null;
+      Object.assign(f, f.was); delete f.was; delete f.eaten;
+    } else if (f.eaten && !['ac', 'ce'].includes(ev.verdict)) { f.start = at; delete f.was; delete f.eaten; } // you went back in
+    const hurt = !!s.wound && at >= s.wound.at;
     // A late result from before this fight was opened: a dare taken since then does not apply.
     // The minute of slack allows for the judge's clock differing from ours.
     if (at < f.start - 60000) { f.start = at; f.card = null; f.broken = false; }
     if (f.broken === 'time' && at - f.start <= TIERS[ev.tier].par * 60000) { f.broken = false; s.stats.broken--; }
     const m = root.CS.monster(ev.key, ev.tier);
     if (ev.verdict === 'ce') return { kind: 'fizzle', taunt: pick(Math.random, TAUNTS.ce), fight: f };
-    f.tries++;
+    f.tries++; f.last = Math.max(f.last || 0, at);
     const trait = loot.TRAITS[m.species];
 
     if (ev.verdict !== 'ac') {
@@ -179,8 +237,9 @@
       const knockout = f.hearts <= 0;
       if (knockout) { f.hearts = loot.heartsOf(ev.key); f.hp = 100; f.enraged = true; }
       else if (trait.regrow) f.hp = Math.min(100, f.hp + trait.regrow);
+      const healed = loot.mend(s, at, { bandage: true });
       loot.checkBadges(s, now);
-      return { kind: 'hit', knockout, lost, taunt: pick(Math.random, TAUNTS[ev.verdict] || TAUNTS.wa), fight: f };
+      return { kind: 'hit', knockout, lost, healed, taunt: pick(Math.random, TAUNTS[ev.verdict] || TAUNTS.wa), fight: f };
     }
 
     // Late results belong to the day they were submitted.
@@ -203,6 +262,7 @@
       if (m.shiny) times(1.5, 'Shiny ×1.5');
       if (trait.mult && trait.when(ctx)) times(trait.mult, `${trait.name} ×${trait.mult}`);
       if (f.enraged) times(0.75, 'Enraged ×0.75');
+      if (hurt && s.wound.by !== ev.key) times(0.75, 'Wounded ×0.75');
       const sb = Math.min(0.3, (s.streak.count - 1) * 0.05);
       if (sb > 0) times(1 + sb, `${s.streak.count}-day streak ×${(1 + sb).toFixed(2)}`);
       const weapon = loot.WEAPONS[s.gear.equipped];
@@ -227,10 +287,14 @@
       slay: !rematch, medium: !rematch && ev.tier >= 2, clean: !rematch && f.tries === 1, dare: ctx.dare,
       comeback: f.tries > 1, quick: !rematch && ctx.mins <= TIERS[ev.tier].par, rematch,
     });
+    // Slaying the one that ate you heals you at once.
+    const revenge = hurt && s.wound.by === ev.key;
+    if (revenge) s.wound = null;
+    const healed = revenge || loot.mend(s, at, { bandage: true, meal: !rematch, snack: !rematch && ev.tier === 1, stretch: rematch });
     const badges = loot.checkBadges(s, now);
     const level = levelOf(s.xp);
     return {
-      kind: 'kill', rematch, lost, xp, parts, level, leveled: level > before, drop, bounties, badges, tries: f.tries,
+      kind: 'kill', rematch, lost, xp, parts, level, leveled: level > before, drop, bounties, badges, healed, revenge, tries: f.tries,
       unlocked: SPARKS.filter((k) => k.level > before && k.level <= level).map((k) => k.name),
     };
   }
@@ -253,7 +317,7 @@
     return `https://leetcode.com/problems/${pick(Math.random, left.length ? left : all)}/`;
   }
 
-  const api = { HEARTS, TIERS, CARDS, SPARKS, TAUNTS, LEET, hash, rng, pick, outline, paint, blood: true, fresh, hydrate, xpFor, levelOf, dayKey, liveStreak, newFight, getFight, dealCards, cardHeld, breakDare, resolve, newer, ratingTier, leetHunt, csesHunt };
+  const api = { HEARTS, TIERS, CARDS, SPARKS, TAUNTS, LEET, hash, rng, pick, outline, paint, blood: true, fresh, hydrate, xpFor, levelOf, dayKey, liveStreak, newFight, getFight, dealCards, cardHeld, breakDare, EATEN_AFTER, deadline, overdue, settle, fightAgain, letGo, resolve, newer, ratingTier, leetHunt, csesHunt };
   root.CS = Object.assign(root.CS || {}, api);
   if (typeof module !== 'undefined') module.exports = api;
 })(globalThis);

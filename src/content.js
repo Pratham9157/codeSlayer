@@ -61,9 +61,12 @@
     .card b{display:flex;justify-content:space-between;font-size:13px}.card em{font-style:normal;color:#ffc145}
     .held{margin-top:8px;padding:6px 8px;border-left:3px solid #ffc145;background:#21151a;font-size:12px}
     .held.broken{border-color:#ff5d4a;color:#c2aba6}
+    .held .link{display:block;margin-top:4px}.task.done{color:#a9c25a}
     .link{color:#c2aba6;text-decoration:underline;font-size:12px}.link:hover{color:#f2ead3}
     .min-on{width:auto}.min-on .arena,.min-on .body{display:none}
     .win{position:fixed;z-index:2147483645;left:50%;top:50%;transform:translate(-50%,-50%);width:320px;background:#171012;border:2px solid #ffc145;padding:20px;text-align:center;box-shadow:0 20px 60px #000a;animation:pop .3s ease-out}
+    .win.lost{border-color:#c4101c}.win.lost h2{color:#ff5d4a}.win.lost .held{text-align:left;margin-top:12px}
+    .win.lost canvas{animation:lunge .45s steps(5) 3}
     .win canvas{width:140px;height:140px;image-rendering:pixelated}
     .win h2{font-size:18px;margin-top:6px}
     .xp{font-size:32px;font-weight:700;color:#ffc145;margin:6px 0}
@@ -93,11 +96,16 @@
 
   // ---- current fight ----
   let cur = null, creature = null, shown = null, skipped = null;
+  // A problem that was only just opened is not a fight yet: closed again within half a minute, it
+  // was opened by mistake and nothing is kept.
+  const GLANCE = 30000;
+  let visit = null; // { key, start }
+  const fightHere = () => cur && (state.fights[cur.key] || (visit && visit.key === cur.key && !state.kills[cur.key] ? CS.newFight(visit.start, cur.key) : null));
 
   function render() {
     w.hidden = !cur || !state.settings.widget;
     if (!cur) return;
-    const f = state.fights[cur.key] || CS.newFight(Date.now(), cur.key);
+    const f = fightHere() || CS.newFight(Date.now(), cur.key);
     const beaten = state.kills[cur.key];
     CS.blood = state.settings.blood;
     CS.volume = state.settings.volume;
@@ -111,7 +119,7 @@
     w.classList.toggle('enraged', f.enraged);
     const streak = CS.liveStreak(state, Date.now());
     status.title = CS.rank(CS.levelOf(state.xp));
-    status.textContent = `Lv ${CS.levelOf(state.xp)}` + (streak ? ` · ${streak}-day streak` : '');
+    status.textContent = `Lv ${CS.levelOf(state.xp)}` + (state.wound ? ' · wounded' : streak ? ` · ${streak}-day streak` : '');
     name.textContent = creature.name + (creature.shiny ? ' ✦' : '');
     sub.textContent = `${creature.title} · ${CS.TIERS[cur.tier].label}`;
     hpBar.style.width = f.hp + '%';
@@ -128,7 +136,17 @@
 
   function renderDeck(f, beaten) {
     deck.replaceChildren();
+    if (state.wound) deck.append(woundBox());
     if (beaten) return deck.append(h('div', 'held', `Already in your collection. A rematch pays ${(CS.TRAITS[creature.species].rematch || 0.2) * 100}% XP.`));
+    if (f.eaten) {
+      const box = h('div', 'held broken', h('b', '', 'Timer stopped'), h('div', '', `You left this one alone for ${HOURS} hours. ${state.wound ? 'Heal, then fight it again.' : 'It is waiting for you.'}`));
+      if (!state.wound) {
+        const again = h('button', 'link', 'Fight again'), key = cur.key;
+        again.onclick = async () => { await update((s) => CS.fightAgain(s, key, Date.now())); play('card'); render(); };
+        box.append(again);
+      }
+      return deck.append(box);
+    }
     if (f.card) {
       const c = CS.CARDS[f.card];
       const box = h('div', 'held' + (f.broken ? ' broken' : ''), h('b', '', f.broken ? `${c.name}: broken` : `${c.name} ×${c.mult}`), h('div', '', f.broken ? 'No bonus this time. The monster still counts.' : c.text(cur.tier)));
@@ -139,7 +157,7 @@
       }
       return deck.append(box);
     }
-    if (!state.settings.cards || f.tries || skipped === cur.key) return;
+    if (state.wound || !state.settings.cards || f.tries || skipped === cur.key) return;
     const box = h('div', 'cards', h('div', 'sub', 'Pick a dare for bonus XP'));
     for (const id of CS.dealCards(cur.key, site.id, Date.now())) {
       const c = CS.CARDS[id];
@@ -153,9 +171,19 @@
     deck.append(box);
   }
 
+  const HOURS = CS.EATEN_AFTER / 36e5;
+  const eater = (w) => CS.monster(w.by || w.key, w.tier || 2);
+  const tasks = (w) => CS.healList(w).map((t) => h('div', 'task' + (t.done ? ' done' : ''), `${t.done ? '☑' : '☐'} ${t.text}${t.goal > 1 ? ` (${t.n}/${t.goal})` : ''}`));
+  function woundBox() {
+    const w = state.wound, name = eater(w).name, there = cur && cur.key === w.by;
+    const box = h('div', 'held broken', h('b', '', `Wounded by ${name}`), h('div', '', 'No dares and ×0.75 XP until you heal:'), ...tasks(w), h('div', '', there ? 'Or slay it now to heal at once.' : `Or slay ${name} to heal at once.`));
+    if (!there && w.url) { const back = h('button', 'link', `Go to ${name}`); back.onclick = () => { location.href = w.url; }; box.append(back); }
+    return box;
+  }
+
   async function take(id) {
-    const key = cur.key;
-    await update((s) => { const f = CS.getFight(s, key, Date.now()); if (!f.card && !f.tries) { f.card = id; f.start = Date.now(); } });
+    const key = cur.key, about = cur;
+    await update((s) => { const f = CS.getFight(s, key, Date.now(), about); if (!f.card && !f.tries && !f.eaten) { f.card = id; f.start = Date.now(); } });
     play('card');
     render();
   }
@@ -173,9 +201,16 @@
   }
   const holding = (id) => { const f = cur && state.fights[cur.key]; return !!f && f.card === id && !f.broken; };
 
+  let warned = null;
   function tickClock() {
-    const f = cur && state.fights[cur.key];
+    const f = fightHere();
     if (!f) { clock.textContent = ''; return; }
+    if (f.eaten) { clock.textContent = 'stopped'; return; }
+    const left = state.fights[cur.key] ? CS.deadline(state, cur.key) - Date.now() : Infinity;
+    if (left > 0 && left < 15 * 60000 && warned !== cur.key && !document.hidden) {
+      warned = cur.key;
+      speak(`${creature.name} is getting hungry. It eats you in ${Math.ceil(left / 60000)} minutes.`, 15000);
+    }
     let sec = Math.floor((Date.now() - f.start) / 1000);
     if (holding('speedrun')) {
       sec = CS.TIERS[cur.tier].par * 60 - sec;
@@ -186,7 +221,7 @@
   }
 
   // Several results can land together; one sound is enough for the batch, unless a bigger one follows.
-  const LOUD = ['card', 'fizzle', 'broken', 'hit', 'rage', 'kill'];
+  const LOUD = ['card', 'fizzle', 'broken', 'hit', 'rage', 'eaten', 'kill'];
   let lastSound = { at: 0, rank: 0 };
   function play(sound) {
     if (!state.settings.sound) return;
@@ -224,24 +259,49 @@
       return;
     }
     if (site.contest()) { // leave contest pages exactly as the site made them
-      cur = null; clearFog(); if (closeWin) closeWin(); w.hidden = true; host.remove();
+      cur = visit = null; clearFog(); if (closeWin) closeWin(); w.hidden = true; host.remove();
       return;
     }
     if (!host.isConnected) document.documentElement.append(host);
     if (location.pathname !== path) { path = location.pathname; since = Date.now(); }
     if (document.title === 'Just a moment...') { since = Date.now(); return; } // Cloudflare check, not a problem page
+    await starve();
     const p = site.current();
-    if (!p) { if (cur && Date.now() > visitUntil) { cur = null; clearFog(); render(); } return; }
+    if (!p) { visit = null; if (cur && Date.now() > visitUntil) { cur = null; clearFog(); render(); } return; }
     // Wait a few seconds for the difficulty to appear before settling on a default.
     if (!p.sure && Date.now() - since < 6000 && (!cur || cur.key !== p.key)) return;
-    if (cur && cur.key === p.key && cur.tier === p.tier) return tickClock();
+    if (cur && cur.key === p.key && cur.tier === p.tier) { await begin(); return tickClock(); }
     const isNew = !cur || cur.key !== p.key;
     cur = p; creature = CS.monster(p.key, p.tier);
     CS.paint(mon, creature);
     if (isNew) { say.hidden = true; clearFog(); }
-    if (isNew && !state.kills[p.key] && !state.fights[p.key]) await update((s) => { CS.getFight(s, p.key, Date.now()); });
+    await begin();
     render();
     if (!w.hidden) announce();
+  }
+
+  // Turns a visit into a fight once it has lasted. The clock starts when the page is first seen, so
+  // tabs restored or opened in the background do not count.
+  async function begin() {
+    const p = cur, now = Date.now();
+    if (state.kills[p.key] || state.fights[p.key]) { visit = null; return; }
+    // Asleep or stored away by the browser in between? Then this is a new visit.
+    if (!visit || visit.key !== p.key || now - visit.start > GLANCE + 60000) {
+      if (document.hidden) return;
+      visit = { key: p.key, start: now };
+    }
+    const { start } = visit;
+    if (now - start >= GLANCE) await update((s) => { if (!s.kills[p.key]) CS.getFight(s, p.key, start, p); });
+  }
+  // Ends the fights that were left for too long, on whichever tab is being looked at.
+  async function starve() {
+    if (document.hidden || !CS.overdue(state, Date.now()).length) return;
+    const lost = await update((s) => CS.settle(s, Date.now()));
+    if (!lost || !lost.length) return; // another tab was first, or only rematches
+    clearFog(); say.hidden = true;
+    play('eaten');
+    devoured(lost);
+    render();
   }
 
   // ---- verdicts ----
@@ -253,7 +313,8 @@
     if (out.kind === 'kill') {
       say.hidden = true;
       clearFog();
-      play('kill'); if (out.leveled && state.settings.sound) CS.sound('level');
+      play('kill');
+      if ((out.leveled || out.healed) && state.settings.sound) CS.sound(out.leveled ? 'level' : 'heal');
       victory(ev, out);
     } else {
       play(out.knockout ? 'rage' : out.kind);
@@ -261,7 +322,8 @@
         visitUntil = Date.now() + 30000;
         cur = ev; creature = CS.monster(ev.key, ev.tier); CS.paint(mon, creature);
       }
-      speak((out.knockout ? 'Knocked out! It healed, and now it is angry.' : out.taunt) + (out.lost ? ` ${out.lost} broken!` : ''));
+      speak((out.knockout ? 'Knocked out! It healed, and now it is angry.' : out.taunt) + (out.lost ? ` ${out.lost} broken!` : '') + (out.healed ? ' But you are healed!' : ''));
+      if (out.healed && state.settings.sound) CS.sound('heal');
       if (out.kind === 'hit') { mon.classList.remove('lunge'); void mon.offsetWidth; mon.classList.add('lunge'); pet.classList.add('jump'); }
     }
     render();
@@ -270,15 +332,38 @@
   mon.addEventListener('animationend', () => mon.classList.remove('lunge'));
 
   let closeWin = null;
-  function victory(ev, out) {
+  // Puts a box in the middle of the page, with a Close button after the given ones.
+  function present(box, ...buttons) {
     if (closeWin) closeWin();
+    const ok = h('button', 'btn alt', 'Close');
+    box.setAttribute('role', 'status');
+    box.append(h('div', 'btns', ...buttons, ok)); root.append(box);
+    const esc = (e) => { if (e.key === 'Escape') close(); };
+    // Stay up until someone has actually seen it: the tab may be in the background.
+    let timer;
+    const seen = () => { if (!document.hidden && !timer) timer = setTimeout(close, 12000); };
+    document.addEventListener('visibilitychange', seen); seen();
+    function close() { clearTimeout(timer); document.removeEventListener('visibilitychange', seen); removeEventListener('keydown', esc, true); box.remove(); closeWin = null; }
+    closeWin = close; ok.onclick = close;
+    addEventListener('keydown', esc, true);
+  }
+
+  function devoured(lost) {
+    const last = lost[lost.length - 1], m = eater(last), c = h('canvas'), others = lost.length - 1;
+    CS.paint(c, m);
+    const box = h('div', 'win lost', h('div', 'stage', c), h('h2', '', `${m.name} ate you`), h('div', 'sub', last.title || ''), h('div', 'sub', `You left it alone for ${HOURS} hours.` + (others ? ` ${others} more had a bite too.` : '')));
+    if (state.wound) box.append(woundBox());
+    present(box);
+  }
+
+  function victory(ev, out) {
     const m = CS.wounded(CS.monster(ev.key, ev.tier), 10);
     const c = h('canvas'); CS.paint(c, m);
-    const btns = h('div', 'btns');
+    const btns = [];
     const blade = h('canvas', 'slash'); CS.paint(blade, CS.weaponArt(state.gear.equipped));
     const box = h('div', 'win', h('div', 'stage', c, blade), h('h2', '', `${m.name} slain`), h('div', 'sub', ev.title), h('div', 'xp', `+${out.xp} XP`), h('div', 'sub', out.parts.join(' · ')));
-    box.setAttribute('role', 'status');
     if (out.lost) box.append(h('div', 'sub', `${out.lost} was lost: no dare bonus`));
+    if (out.healed) box.append(h('div', 'lvl', out.revenge ? 'Revenge! You are healed.' : 'You are healed!'));
     if (out.leveled) box.append(h('div', 'lvl', `Level ${out.level}!` + (out.unlocked.length ? ` New sparks: ${out.unlocked.join(', ')}` : '')));
     if (out.drop) {
       const d = CS.WEAPONS[out.drop], art = h('canvas'); CS.paint(art, CS.weaponArt(out.drop));
@@ -289,18 +374,9 @@
     if (site.id === 'leetcode' || site.id === 'cses') {
       const next = h('button', 'btn', 'Hunt another');
       next.onclick = () => { location.href = site.id === 'cses' ? CS.csesHunt(state, ev.tier) : CS.leetHunt(state, Math.min(3, ev.tier)); };
-      btns.append(next);
+      btns.push(next);
     }
-    const ok = h('button', 'btn alt', 'Close');
-    btns.append(ok); box.append(btns); root.append(box);
-    const esc = (e) => { if (e.key === 'Escape') close(); };
-    // Stay up until someone has actually seen it: the tab may be in the background.
-    let timer;
-    const seen = () => { if (!document.hidden && !timer) timer = setTimeout(close, 12000); };
-    document.addEventListener('visibilitychange', seen); seen();
-    function close() { clearTimeout(timer); document.removeEventListener('visibilitychange', seen); removeEventListener('keydown', esc, true); box.remove(); closeWin = null; }
-    closeWin = close; ok.onclick = close;
-    addEventListener('keydown', esc, true);
+    present(box, ...btns);
     setTimeout(() => { if (!box.isConnected) return; CS.shatter(m, c.getBoundingClientRect()); CS.paint(c, m, { flat: '#3a2328' }); blade.remove(); }, 550);
   }
 
