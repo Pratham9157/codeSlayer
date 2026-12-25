@@ -10,6 +10,17 @@
 | --- | --- |
 | ![Victory window with XP and a weapon drop](docs/victory.png) | ![Popup showing the monster collection](docs/monsters.png) |
 
+## What it does
+
+- **Five sites, one collection.** XP, weapons and streaks carry over between all of them.
+- **Counts results you didn't wait for.** Leave the page or close the tab while the judge is still working, and the result is picked up the next time you're on that site, for up to a week.
+- **Works with your editor.** Solutions sent from VS Code with [CPH](https://github.com/agrawal-d/cph) and its CPH Submit add-on count on CSES and Codeforces.
+- **A different sound for every moment:** a mocking laugh for a wrong answer, breaking glass for a lost dare, a blade and a scream for a kill.
+- **Finds your next problem.** The popup's Hunt tab opens a random LeetCode, CSES or Codeforces problem at the difficulty you pick.
+- **Stays out of the way.** Drag the monster anywhere or minimise it. It switches itself off during live contests.
+
+See what changed in each version on the [releases page](https://github.com/Pratham9157/codeSlayer/releases).
+
 ## Install
 
 Works in Chrome, and should work in Edge, Brave and other Chromium browsers (version 111 or newer).
@@ -19,7 +30,7 @@ Works in Chrome, and should work in Edge, Brave and other Chromium browsers (ver
 3. Click **Load unpacked** and choose the unzipped `codeSlayer` folder, the one with `manifest.json` inside.
 4. Open any problem. Refresh the tab if it was already open.
 
-**To update:** from version 1.2.1, codeSlayer tells you when a new version is out, with a NEW badge on its icon. Download the new zip, replace the files in the same folder, then click the reload icon on codeSlayer in `chrome://extensions`. Keeping the same folder keeps your progress.
+**To update:** from version 1.2.1, codeSlayer tells you when a new version is out, with a NEW badge on its icon. Download the new zip, replace the files in the same folder, then click the reload icon on codeSlayer in `chrome://extensions` and refresh your open problem tabs. Keeping the same folder keeps your progress.
 
 ## Keeping your progress
 
@@ -44,7 +55,7 @@ Turn your volume down before your first kill. The slider is in the settings too.
 
 ## Privacy
 
-Progress stays in your browser (`chrome.storage.local`). The extension has no server and never reads or sends your code. It makes three kinds of requests: to LeetCode, CodeChef, CSES or AtCoder, for the result of a submission you did not wait for, to Codeforces' public API, for your recent verdicts, contest status and random problems, and to GitHub twice a day, to check for a new version. None of them include your progress. Full details are in the [privacy policy](PRIVACY.md).
+Progress stays in your browser (`chrome.storage.local`). The extension has no server and never saves or sends your code. It makes three kinds of requests: to LeetCode, CodeChef, CSES or AtCoder, for the result of a submission you did not wait for, to Codeforces' public API, for your recent verdicts, contest status and random problems, and to GitHub twice a day, to check for a new version. None of them include your progress. Full details are in the [privacy policy](PRIVACY.md).
 
 ## Files
 
@@ -64,7 +75,7 @@ There is no build step: load the repo folder itself as the unpacked extension.
 
 ## Contributing
 
-Ideas and bug reports are welcome in [Issues](https://github.com/Pratham9157/codeSlayer/issues). If a verdict is not picked up, include the site and what its result page says.
+Ideas and bug reports are welcome in [Issues](https://github.com/Pratham9157/codeSlayer/issues). If a result is not picked up, include the site, what its result page says, and how you submitted (on the site, or with a tool like CPH).
 
 ## License
 

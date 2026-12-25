@@ -1,12 +1,12 @@
 # codeSlayer privacy policy
 
-Last updated: 25 December 2026
+Last updated: 26 December 2026
 
 codeSlayer is a browser extension that turns coding problems into a game. It has no server, no account, no ads and no analytics. The developer never receives any of your data.
 
 ## What it handles, and why
 
-- **Problems and results.** On LeetCode, Codeforces, AtCoder, CodeChef and CSES, it reads the problem's name, address and difficulty, and the judge's result for your submissions. This runs the fight and builds your collection. It does not read, store or send your code.
+- **Problems and results.** On LeetCode, Codeforces, AtCoder, CodeChef and CSES, it reads the problem's name, address and difficulty, and the judge's result for your submissions. This runs the fight and builds your collection. It does not store or send your code.
 - **Your Codeforces username.** It is read from the Codeforces page you are on and sent only to Codeforces' own public API, to look up your recent results. It is not stored.
 - **Typing in the site's code editor.** It counts key presses for the combo counter and sparks. Which keys you press is not recorded.
 - **Pasting in the site's code editor.** If you take the "Purist" dare, it checks how long pasted text is. The text itself is not kept.
