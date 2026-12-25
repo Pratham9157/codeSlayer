@@ -91,7 +91,7 @@
       for (let i = 0; i < len; i++) { low += ((Math.random() * 2 - 1) - low) * 0.18; d[i] = low * (1 - i / len) ** 3; }
     }
     const echo = ac.createConvolver(), wet = ac.createGain();
-    echo.buffer = room; wet.gain.value = 0.55;
+    echo.buffer = room; wet.gain.value = 0.3;
     out.connect(limit); out.connect(echo).connect(wet).connect(limit);
     const cap = ac.createWaveShaper(); // rounds off anything the limiter is too slow to catch
     cap.curve = Float32Array.from({ length: 1025 }, (_, i) => Math.tanh((i / 512 - 1) * 1.2) / 1.2);
@@ -162,6 +162,41 @@
     swell(g, t, 0.45, vol, 0.03);
     o.connect(g).connect(out); o.start(t); o.stop(t + 0.46);
   }
+  // Filtered noise whose colour slides: a hiss, a swish, a wet splat or a snap, depending on the numbers.
+  function gust(at, len, vol, type, from, to, { q = 1, attack = 0.005 } = {}) {
+    const t = ac.currentTime + at, src = noise(len), f = ac.createBiquadFilter(), g = ac.createGain();
+    f.type = type; f.Q.value = q;
+    f.frequency.setValueAtTime(from, t); f.frequency.exponentialRampToValueAtTime(to, t + len);
+    swell(g, t, len, vol, attack);
+    src.connect(f).connect(g).connect(out); src.start(t);
+  }
+  // Struck metal or glass: overtones that do not line up, the high ones dying first.
+  function ring(at, freq, len, vol, tones = [1, 2.01, 2.76, 5.4]) {
+    const t = ac.currentTime + at;
+    tones.forEach((tone, i) => {
+      const o = ac.createOscillator(), g = ac.createGain();
+      o.frequency.value = freq * tone;
+      swell(g, t, len / (1 + i * 0.6), vol / (1 + i), 0.004);
+      o.connect(g).connect(out); o.start(t); o.stop(t + len);
+    });
+  }
+  // One "ha" of a deep, mocking laugh: a puff of breath, then an open throat.
+  function ha(at, pitch, len, vol) {
+    const t = ac.currentTime + at, g = ac.createGain();
+    swell(g, t, len, vol, 0.03);
+    gust(at, len * 0.6, vol * 0.5, 'bandpass', 1300, 900, { q: 1.5 });
+    for (const [freq, q, amount] of [[620, 5, 1], [1080, 7, 0.7], [2400, 8, 0.25]]) {
+      const f = ac.createBiquadFilter(), level = ac.createGain();
+      f.type = 'bandpass'; f.frequency.value = freq; f.Q.value = q; level.gain.value = amount;
+      for (const tune of [1, 1.01]) {
+        const o = ac.createOscillator();
+        o.type = 'sawtooth'; o.frequency.setValueAtTime(pitch * tune * 1.12, t); o.frequency.linearRampToValueAtTime(pitch * tune, t + len);
+        o.connect(f); o.start(t); o.stop(t + len);
+      }
+      f.connect(level).connect(g);
+    }
+    g.connect(out);
+  }
   // An inhuman shriek, buried in the echo. Only for the two biggest moments: a kill and a rage.
   function scream(at, len, from, to, vol) {
     const t = ac.currentTime + at, g = ac.createGain(), f = ac.createBiquadFilter();
@@ -178,18 +213,22 @@
 
   // Low notes at least 45 Hz apart (or nearly touching), so they never beat in the fart range.
   const DOOM = [65.4, 130.8, 138.6, 196];
+  // Each event has its own kind of sound, so you can tell them apart without looking.
   const SOUNDS = {
-    // timed to the blade landing: one scream over a long last growl, then quiet
-    kill: () => { thump(0.5, 95, 0.3); growl(0.55, 3, 0.75, { pitch: 58, swellFor: 0.2 }); scream(0.6, 1.3, 720, 230, 0.14); choir(1.2, 3, DOOM, 0.05); thump(2.3, 75, 0.22); },
-    hit: () => { thump(0, 85, 0.22); growl(0.05, 1.9, 0.8, { pitch: 64 }); },
-    // all hearts lost: the same throat, longer, louder and climbing into a scream
-    rage: () => { growl(0, 3.2, 1, { pitch: 60, rise: 1.45, swellFor: 0.65 }); growl(0.4, 2.8, 0.6, { pitch: 88, rise: 1.4, swellFor: 0.6 }); scream(1.7, 1.3, 430, 820, 0.14); [0.3, 1, 1.6, 2.1].forEach((at) => thump(at, 90, 0.2)); },
-    // a dare lost: two falling thuds and a short, low grumble
-    broken: () => { thump(0, 120, 0.3); thump(0.22, 80, 0.3); growl(0.3, 1.2, 0.6, { pitch: 56 }); },
-    fizzle: () => growl(0, 1.1, 0.65, { pitch: 70, swellFor: 0.4 }),
-    // heartbeat, with something breathing behind you
-    card: () => { [0, 0.28, 1.05, 1.33].forEach((at, i) => thump(at, i % 2 ? 80 : 95, i % 2 ? 0.2 : 0.28)); growl(0.3, 1.9, 0.4, { pitch: 55, swellFor: 0.5 }); },
-    level: () => { choir(2.4, 3.6, DOOM, 0.09); thump(2.5, 80, 0.26); thump(3.6, 80, 0.22); },
+    // blade: a swish, steel, a wet splat and a dying scream, timed to the blade landing
+    kill: () => { gust(0.22, 0.3, 0.5, 'bandpass', 900, 5200, { q: 2, attack: 0.2 }); ring(0.5, 1450, 0.7, 0.12); gust(0.52, 0.4, 1, 'lowpass', 1500, 160, { q: 4 }); thump(0.5, 110, 0.4); scream(0.6, 1.3, 720, 230, 0.2); },
+    // laugh: it mocks you, never twice at quite the same pitch
+    hit: () => { const p = rnd(112, 134); [0, 0.21, 0.42, 0.63, 0.88].forEach((at, i) => ha(at, p * (1 - i * 0.035), i === 4 ? 0.5 : 0.18, 0.55)); },
+    // beast: all hearts lost, a long growl climbing into a scream. The only growl.
+    rage: () => { growl(0, 3.2, 1, { pitch: 60, rise: 1.45, swellFor: 0.65 }); growl(0.4, 2.8, 0.6, { pitch: 88, rise: 1.4, swellFor: 0.6 }); scream(1.7, 1.3, 430, 820, 0.18); [0.3, 1, 1.6, 2.1].forEach((at) => thump(at, 90, 0.2)); },
+    // glass: a dare lost, one sharp crack and the pieces falling
+    broken: () => { gust(0, 0.12, 1, 'highpass', 2500, 1200, { attack: 0.002 }); for (let i = 0; i < 9; i++) ring(0.03 + i * rnd(0.05, 0.075), rnd(1700, 4200), rnd(0.15, 0.4), 0.16, [1, 1.52, 2.33]); },
+    // flame: a spark going out
+    fizzle: () => gust(0, 0.8, 0.6, 'bandpass', 5000, 700, { q: 0.8, attack: 0.03 }),
+    // heartbeat: a card slides over, then two slow beats
+    card: () => { gust(0, 0.12, 0.35, 'bandpass', 1800, 4200, { q: 1.2, attack: 0.06 }); [0.2, 0.48, 1.2, 1.48].forEach((at, i) => thump(at, i % 2 ? 80 : 95, i % 2 ? 0.45 : 0.6)); },
+    // bells: three rising tolls over a low choir, after the kill has died away
+    level: () => { [220, 261.6, 329.6].forEach((f, i) => ring(2.2 + i * 0.4, f, 2.6, 0.32)); choir(2.4, 3.2, DOOM, 0.07); },
   };
   CS.volume = 50;
   CS.sound = (name) => {
