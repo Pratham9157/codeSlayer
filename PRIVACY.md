@@ -20,6 +20,7 @@ Everything is stored on your own device, in your browser's extension storage. Sm
 
 - **Codeforces:** your recent results, the public contest list (to see whether a contest has finished), and the public problem list when you ask for a random problem.
 - **LeetCode and CodeChef:** if you close or refresh a tab before its result arrives, it asks that site for the result of that submission the next time you visit.
+- **CSES and AtCoder:** while you are on the site, it can load your own submission list or result pages there, to find results you did not wait for. CSES result pages also show the code you sent; codeSlayer takes only the result, the problem and the time from them.
 - **GitHub:** only the version downloaded from GitHub does this. About twice a day it asks GitHub for the newest version number. No personal data is included, though GitHub sees your IP address, as any site you contact does. The Chrome Web Store version does not make this request.
 
 ## Limited use

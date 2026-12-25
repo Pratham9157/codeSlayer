@@ -36,7 +36,7 @@ Turn your volume down before your first kill. The slider is in the settings too.
 - Lose all your hearts (usually three misses): it heals and gets angry (×0.75 XP). Compile errors are free.
 - Accepted: it joins your collection. Solving it again usually pays 20%.
 - **Dares** are optional challenges that multiply XP.
-- **Contests:** on a live contest page codeSlayer switches itself off: no monster, no sounds, nothing added to the page. On LeetCode and CodeChef it stays off on all contest pages, and those submissions are not counted. Codeforces and AtCoder results count once the contest is over and you open the site again (on AtCoder, your submissions page), for up to a week.
+- **Contests:** on a live contest page codeSlayer switches itself off: no monster, no sounds, nothing added to the page. On LeetCode and CodeChef it stays off on all contest pages, and those submissions are not counted. Codeforces and AtCoder results count once the contest is over and you open the site again (on AtCoder, that problem or your submissions page), for up to a week.
 - **Weapons** drop from new kills. Each one gives bonus XP in its own situation.
 - **Companions** are slain monsters you bring along. Their bonus grows from ×1.05 to ×1.20.
 - **Bounties** are three small goals that change every day.
@@ -44,7 +44,7 @@ Turn your volume down before your first kill. The slider is in the settings too.
 
 ## Privacy
 
-Progress stays in your browser (`chrome.storage.local`). The extension has no server and never reads or sends your code. It makes three kinds of requests: to LeetCode or CodeChef, for the result of a submission whose tab you closed early, to Codeforces' public API, for your recent verdicts, contest status and random problems, and to GitHub twice a day, to check for a new version. None of them include your progress. Full details are in the [privacy policy](PRIVACY.md).
+Progress stays in your browser (`chrome.storage.local`). The extension has no server and never reads or sends your code. It makes three kinds of requests: to LeetCode, CodeChef, CSES or AtCoder, for the result of a submission you did not wait for, to Codeforces' public API, for your recent verdicts, contest status and random problems, and to GitHub twice a day, to check for a new version. None of them include your progress. Full details are in the [privacy policy](PRIVACY.md).
 
 ## Files
 

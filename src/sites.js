@@ -8,6 +8,48 @@
   const WEEK = 7 * 864e5; // how far back late results still count
   const words = (slug) => slug.split('-').map((w) => w[0].toUpperCase() + w.slice(1)).join(' ');
 
+  // Runs check() now, and again while it says something is still being judged (or fails), slower and
+  // slower. Coming back to the tab runs it once more. Hidden tabs hang back so the visible one shows
+  // the result. Returns a function that starts it over. check(true) means: look afresh.
+  function keepChecking(check, first = 2000) {
+    let wait = first, fails = 0, timer, busy = false, last = 0;
+    async function go(afresh) {
+      clearTimeout(timer);
+      if (busy) { timer = setTimeout(go, 1000, afresh); return; }
+      if (!CS.alive()) return;
+      busy = true; last = Date.now();
+      let again;
+      try { again = await check(afresh === true); fails = 0; } catch { again = ++fails < 8; }
+      busy = false;
+      if (again) timer = setTimeout(go, document.hidden ? Math.max(15000, wait) : wait);
+      wait = Math.min(60000, wait * 1.3);
+    }
+    const restart = () => { wait = first; fails = 0; go(true); };
+    document.addEventListener('visibilitychange', () => { if (!document.hidden && Date.now() - last > 30000) restart(); });
+    window.addEventListener('pageshow', (e) => { if (e.persisted) restart(); }); // the Back button can bring back an old copy of the page
+    go();
+    return restart;
+  }
+  async function page(path) {
+    const r = await fetch(path, { credentials: 'same-origin' });
+    if (!r.ok) throw new Error(r.status);
+    return new DOMParser().parseFromString(await r.text(), 'text/html');
+  }
+  // Remember a submission that is still being judged, so any later page of the site can ask about it.
+  const noted = new Set();
+  async function remember(p, id, at) {
+    const key = `${p.site}:${id}`;
+    if (noted.has(key)) return;
+    noted.add(key);
+    await CS.update((s) => { if (!s.seen.includes(key)) s.pending[key] = { ...p, id, at }; });
+  }
+  async function waitingOn(site, getState) {
+    const all = Object.entries((await getState()).pending).filter(([, p]) => p.site === site);
+    const old = all.filter(([, p]) => Date.now() - p.at > WEEK);
+    if (old.length) await CS.update((s) => { for (const [key] of old) delete s.pending[key]; });
+    return all.filter((x) => !old.includes(x)).map(([, p]) => p);
+  }
+
   // Submissions are written down as they are sent, so a result still counts if its tab is closed,
   // refreshed or moved to another problem first. Any later tab on the site asks for it again.
   function fromHook(site, map, current) {
@@ -106,36 +148,35 @@
     document.addEventListener('submit', (e) => {
       if (e.target.matches('.submit-form, .submitForm')) sessionStorage.setItem('cs-armed', Date.now());
     }, true);
-    let wait = 4000, phases = null;
-    async function poll() {
-      if (cfContest()) return; // the results are picked up on a later visit, once the contest is over
-      let again = Date.now() - Number(sessionStorage.getItem('cs-armed') || 0) < 120000;
-      try {
-        const j = await (await fetch(`/api/user.status?handle=${encodeURIComponent(handle)}&from=1&count=50`)).json();
-        const { installed, seen } = await getState();
-        const recent = (j.result || []).filter((x) => x.creationTimeSeconds * 1000 > Math.max(installed, Date.now() - WEEK) && !seen.includes('codeforces:' + x.id));
-        if (!phases && recent.some((x) => !cfFinal(x, {}) || (x.author && x.author.participantType === 'VIRTUAL'))) {
-          const list = await (await fetch('/api/contest.list?gym=false')).json();
-          phases = Object.fromEntries((list.result || []).map((c) => [c.id, c]));
-        }
-        for (const x of recent.reverse()) {
-          if (CF_WAITING.includes(x.verdict)) { again = true; continue; }
-          if (!cfFinal(x, phases || {})) continue;
-          const v = CF[x.verdict];
-          if (!v) continue;
-          const { contestId, index, name, rating } = x.problem;
-          await emit({
-            site: 'codeforces', key: cfKey(contestId, index), title: `${index}. ${name}`, tier: cfTier(index, rating),
-            url: contestId >= 100000 ? `https://codeforces.com/gym/${contestId}/problem/${index}` : `https://codeforces.com/contest/${contestId}/problem/${index}`,
-            id: String(x.id), verdict: v, passed: x.passedTestCount || 0, total: 0, at: x.creationTimeSeconds * 1000,
-          });
-        }
-      } catch { /* API busy or down; the next page load tries again */ }
-      // Long queues get slower and slower checks. Hidden tabs hang back so the visible one shows the result.
-      if (again) setTimeout(poll, document.hidden ? Math.max(15000, wait) : wait);
-      wait = Math.min(60000, wait * 1.3);
-    }
-    poll();
+    const opened = Date.now();
+    let phases = null;
+    keepChecking(async (afresh) => {
+      if (afresh) phases = null;
+      if (cfContest()) return false; // the results are picked up on a later visit, once the contest is over
+      // A submit lands on "My submissions"; the API can be a little behind it.
+      let again = Date.now() - Number(sessionStorage.getItem('cs-armed') || 0) < 120000 || (/\/my\b|[?&]my=on/.test(location.pathname + location.search) && Date.now() - opened < 20000);
+      const j = await (await fetch(`/api/user.status?handle=${encodeURIComponent(handle)}&from=1&count=50`)).json();
+      if (j.status === 'FAILED') throw new Error(j.comment); // busy: try again shortly
+      const { installed, seen } = await getState();
+      const recent = (j.result || []).filter((x) => x.creationTimeSeconds * 1000 > Math.max(installed, Date.now() - WEEK) && !seen.includes('codeforces:' + x.id));
+      if (!phases && recent.some((x) => !cfFinal(x, {}) || (x.author && x.author.participantType === 'VIRTUAL'))) {
+        const list = await (await fetch('/api/contest.list?gym=false')).json();
+        phases = Object.fromEntries((list.result || []).map((c) => [c.id, c]));
+      }
+      for (const x of recent.reverse()) {
+        if (CF_WAITING.includes(x.verdict)) { again = true; continue; }
+        if (!cfFinal(x, phases || {})) continue;
+        const v = CF[x.verdict];
+        if (!v) continue;
+        const { contestId, index, name, rating } = x.problem;
+        await emit({
+          site: 'codeforces', key: cfKey(contestId, index), title: `${index}. ${name}`, tier: cfTier(index, rating),
+          url: contestId >= 100000 ? `https://codeforces.com/gym/${contestId}/problem/${index}` : `https://codeforces.com/contest/${contestId}/problem/${index}`,
+          id: String(x.id), verdict: v, passed: x.passedTestCount || 0, total: 0, at: x.creationTimeSeconds * 1000,
+        });
+      }
+      return again;
+    }, 4000);
   }
 
   // ---- AtCoder ----
@@ -152,42 +193,65 @@
     return m && acProblem(m[1], m[2], document.title.trim());
   }
   const AC = { AC: 'ac', WA: 'wa', TLE: 'tle', MLE: 'mle', RE: 're', CE: 'ce', OLE: 'wa' };
-  // "2026-12-20 21:05:11+0900", or the same without an offset once the page has turned it into local time.
-  function acTime(text) {
-    const m = text.match(/(\d{4})-(\d\d)-(\d\d)\D*(\d\d):(\d\d)(?::(\d\d))?([+-]\d{4})?/);
-    return m && Date.parse(`${m[1]}-${m[2]}-${m[3]}T${m[4]}:${m[5]}:${m[6] || '00'}${m[7] ? m[7].slice(0, 3) + ':' + m[7].slice(3) : ''}`);
+  // "2026-12-20 21:05:11+0900" or "2026-12-20 21:05:11 +0200". Without an offset it is local time
+  // (AtCoder pages rewrite it that way), or the time in the given zone.
+  function siteTime(text, zone) {
+    const m = text.match(/(\d{4})-(\d\d)-(\d\d)\D*?(\d\d):(\d\d)(?::(\d\d))?\s*([+-]\d{4})?/);
+    if (!m) return null;
+    const wall = `${m[1]}-${m[2]}-${m[3]}T${m[4]}:${m[5]}:${m[6] || '00'}`;
+    if (m[7]) return Date.parse(wall + m[7].slice(0, 3) + ':' + m[7].slice(3));
+    if (!zone) return Date.parse(wall);
+    const utc = Date.parse(wall + 'Z');
+    return utc - (Date.parse(new Date(utc).toLocaleString('sv-SE', { timeZone: zone }).replace(' ', 'T') + 'Z') - utc);
   }
   // Every AtCoder page of a contest carries its start and end. Contests that stay open for months are practice.
-  function acContest(now = Date.now()) {
-    const src = [...document.scripts].map((s) => s.textContent).find((t) => /var endTime/.test(t)) || '';
+  function acContest(now = Date.now(), doc = document) {
+    const src = [...doc.scripts].map((s) => s.textContent).find((t) => /var endTime/.test(t)) || '';
     const [from, to] = ['startTime', 'endTime'].map((k) => Date.parse((src.match(new RegExp(`var ${k} = moment\\("([^"]+)"`)) || [])[1]));
     return now < to && !(to - from > 30 * 864e5);
   }
   function acWatch(emit, _run, getState) {
-    // A submit takes you to "My Submissions". Every row there counts once, however late its result
-    // comes, unless it is older than a week or than the install.
-    if (!/\/submissions\/me/.test(location.pathname)) return;
-    let busy = false;
-    const timer = setInterval(async () => {
-      if (busy || acContest()) return;
-      busy = true;
-      try {
-        const { installed, seen } = await getState();
-        let waiting = false;
-        for (const row of [...document.querySelectorAll('table tbody tr')].reverse()) {
-          const task = row.querySelector('a[href*="/tasks/"]'), link = row.querySelector('a[href*="/submissions/"]:not([href*="/submissions/me"])');
-          const label = row.querySelector('.label'), at = acTime((row.querySelector('time') || row).textContent);
-          const id = link && (link.getAttribute('href').match(/\/submissions\/(\d+)/) || [])[1];
-          if (!task || !id || !label || !at || at < Math.max(installed, Date.now() - WEEK) || seen.includes('atcoder:' + id)) continue;
-          const word = label.textContent.trim(), v = AC[word];
-          if (!v) { waiting = waiting || /^(WJ|WR|\d)/.test(word); continue; }
-          const m = task.getAttribute('href').match(/\/contests\/([\w-]+)\/tasks\/([\w-]+)/);
-          await emit({ ...acProblem(m[1], m[2], task.textContent.trim()), id, verdict: v, passed: 0, total: 0, at });
-        }
-        if (!waiting && document.readyState === 'complete') clearInterval(timer);
-      } catch { /* try again on the next tick */ }
-      busy = false;
-    }, 1500);
+    // Every row of "My Submissions" counts once, however late its result comes, unless it is older
+    // than a week or than the install. Says whether some are still being judged.
+    async function read(doc) {
+      if (acContest(Date.now(), doc)) return false;
+      const { installed, seen } = await getState();
+      let waiting = false;
+      for (const row of [...doc.querySelectorAll('table tbody tr')].reverse()) {
+        const task = row.querySelector('a[href*="/tasks/"]'), link = row.querySelector('a[href*="/submissions/"]:not([href*="/submissions/me"])');
+        const label = row.querySelector('.label'), at = siteTime((row.querySelector('time') || row).textContent);
+        const id = link && (link.getAttribute('href').match(/\/submissions\/(\d+)/) || [])[1];
+        if (!task || !id || !label || !at || at < Math.max(installed, Date.now() - WEEK) || seen.includes('atcoder:' + id)) continue;
+        const word = label.textContent.trim(), v = AC[word];
+        const m = task.getAttribute('href').match(/\/contests\/([\w-]+)\/tasks\/([\w-]+)/);
+        const problem = acProblem(m[1], m[2], task.textContent.trim());
+        if (v) await emit({ ...problem, id, verdict: v, passed: 0, total: 0, at });
+        else if (/^(WJ|WR|\d)/.test(word)) { waiting = true; await remember(problem, id, at); }
+      }
+      return waiting;
+    }
+    // A submit takes you to "My Submissions", where AtCoder updates the rows by itself.
+    const contest = location.pathname.split('/')[2], mine = /\/submissions\/me/.test(location.pathname);
+    if (mine) {
+      let busy = false;
+      const timer = setInterval(async () => {
+        if (busy) return;
+        busy = true;
+        try { if (!acContest() && !(await read(document)) && document.readyState === 'complete') clearInterval(timer); } catch { /* try again on the next tick */ }
+        busy = false;
+      }, 1500);
+    }
+    // Anywhere else, ask for that page: for results you did not wait for, and for the problem being fought.
+    keepChecking(async () => {
+      if (acContest()) return false;
+      const ask = new Set((await waitingOn('atcoder', getState)).map((p) => p.url.split('/')[4])), here = acCurrent();
+      const f = here && (await getState()).fights[here.key];
+      if (f && Date.now() - f.start > 60000) ask.add(contest);
+      if (mine) ask.delete(contest);
+      let again = false;
+      for (const c of ask) if (await read(await page(`/contests/${c}/submissions/me`))) again = true;
+      return again;
+    });
   }
 
   // ---- CodeChef ----
@@ -210,34 +274,71 @@
     return m && csesProblem(m[1], t && t.textContent.trim());
   }
   const CSES_VERDICT = [[/^ACCEPTED/, 'ac'], [/^WRONG|^OUTPUT/, 'wa'], [/^TIME/, 'tle'], [/^MEMORY/, 'mle'], [/^RUNTIME/, 're'], [/^COMPILE/, 'ce']];
-  function csesWatch(emit) {
-    // Submitting leads to /problemset/result/<id>. Results only count straight after a submit
-    // of the same task, so browsing old results never does.
-    const task = (location.pathname.match(/\/problemset\/submit\/(\d+)/) || [])[1];
-    if (task) document.addEventListener('submit', () => localStorage.setItem('cs-armed-' + task, Date.now()), true);
-    const id = (location.pathname.match(/\/problemset\/result\/(\d+)/) || [])[1];
-    if (!id) return;
-    const timer = setInterval(() => {
-      const cells = {};
-      document.querySelectorAll('tr').forEach((r) => {
-        const k = r.cells[0] && r.cells[0].textContent.trim().replace(/:$/, '').toLowerCase();
-        if (r.cells.length === 2 && !cells[k]) cells[k] = r.cells[1];
-      });
-      const text = (k) => (cells[k] ? cells[k].textContent.trim().toUpperCase() : '');
-      const link = cells.task && cells.task.querySelector('a[href*="/task/"]');
-      const shown = link && (link.getAttribute('href').match(/\/task\/(\d+)/) || [])[1];
-      if (!shown) return;
-      if (Date.now() - Number(localStorage.getItem('cs-armed-' + shown)) > 36e5) return clearInterval(timer);
-      const words = /^COMPILE/.test(text('status')) ? text('status') : text('status') === 'READY' ? text('result') : '';
-      const hit = CSES_VERDICT.find(([re]) => re.test(words));
-      if (!hit) return;
-      clearInterval(timer);
-      localStorage.removeItem('cs-armed-' + shown);
-      // One verdict per numbered test row gives the monster's health.
-      const tests = [...document.querySelectorAll('tr')].filter((r) => r.cells.length > 2 && /^#?\d+$/.test(r.cells[0].textContent.trim()));
-      const passed = tests.filter((r) => /^ACCEPTED/i.test(r.cells[1].textContent.trim())).length;
-      emit({ ...csesProblem(shown, link.textContent.trim()), id, verdict: hit[1], passed, total: tests.length });
-    }, 1000);
+  const CSES_ZONE = 'Europe/Helsinki'; // where CSES times are from, when they do not say
+  // Reads a result page: { task, title, sender, at }, plus { verdict, passed, total } once judged.
+  function csesResult(doc) {
+    const cells = {};
+    doc.querySelectorAll('tr').forEach((r) => {
+      const k = r.cells[0] && r.cells[0].textContent.trim().replace(/:$/, '').toLowerCase();
+      if (r.cells.length === 2 && !cells[k]) cells[k] = r.cells[1];
+    });
+    const text = (k) => (cells[k] ? cells[k].textContent.trim() : '');
+    const link = cells.task && cells.task.querySelector('a[href*="/task/"]');
+    const task = link && (link.getAttribute('href').match(/\/task\/(\d+)/) || [])[1];
+    if (!task) return null;
+    const out = { task, title: link.textContent.trim(), sender: text('sender'), at: siteTime(text('submission time'), CSES_ZONE) };
+    const status = text('status').toUpperCase(), words = /^COMPILE/.test(status) ? status : status === 'READY' ? text('result').toUpperCase() : '';
+    const hit = CSES_VERDICT.find(([re]) => re.test(words));
+    if (!hit) return out;
+    // One verdict per numbered test row gives the monster's health.
+    const tests = [...doc.querySelectorAll('tr')].filter((r) => r.cells.length > 2 && /^#?\d+$/.test(r.cells[0].textContent.trim()));
+    return { ...out, verdict: hit[1], passed: tests.filter((r) => /^ACCEPTED/i.test(r.cells[1].textContent.trim())).length, total: tests.length };
+  }
+  function csesWatch(emit, _run, getState) {
+    // Every page of a task lists your submissions to it, so nothing depends on having seen the submit
+    // or on the result page staying open. Each one counts once, unless it is older than a week or
+    // than the install.
+    const opened = Date.now(), here = (location.pathname.match(/\/problemset\/result\/(\d+)/) || [])[1];
+    const skip = new Set();
+    // Says whether the submission is still being judged.
+    async function read(id, doc) {
+      const r = csesResult(doc), me = $('.account');
+      if (!r) throw new Error('not a result page');
+      const { installed, seen } = await getState(), now = Date.now(), key = 'cses:' + id;
+      if (seen.includes(key)) return false;
+      if (me && r.sender && r.sender !== me.textContent.trim()) { skip.add(id); return false; } // someone else's
+      if (r.at && r.at < Math.max(installed, now - WEEK)) { await CS.update((s) => { s.seen.push(key); delete s.pending[key]; }); return false; }
+      const at = r.at ? Math.min(r.at, now) : now, problem = csesProblem(r.task, r.title);
+      if (!r.verdict) { await remember(problem, id, at); return true; }
+      await emit({ ...problem, id, verdict: r.verdict, passed: r.passed, total: r.total, at });
+      return false;
+    }
+    // The page a submit leads to refreshes itself when the result is in.
+    if (here) {
+      const look = () => read(here, document).then((waiting) => { if (!waiting) clearInterval(timer); }, () => {});
+      const timer = setInterval(look, 1000);
+      look();
+    }
+    let list = document;
+    const restart = keepChecking(async (afresh) => {
+      const task = csesCurrent();
+      if (afresh && task && (await getState()).fights[task.key]) list = await page(location.pathname);
+      const { installed, seen } = await getState();
+      const ids = new Set((await waitingOn('cses', getState)).map((p) => p.id));
+      for (const a of list.querySelectorAll('.sidebar a[href*="/problemset/result/"]')) {
+        // A day of slack: the result page has the exact time.
+        if (siteTime(a.textContent, CSES_ZONE) > Math.max(installed, Date.now() - WEEK) - 864e5) ids.add(a.getAttribute('href').match(/\/result\/(\d+)/)[1]);
+      }
+      if (here && Date.now() - opened > 30000) ids.add(here); else ids.delete(here);
+      let again = !!here && Date.now() - opened < 30000 && !seen.includes('cses:' + here), failed = null;
+      for (const id of [...ids].filter((x) => !seen.includes('cses:' + x) && !skip.has(x)).sort((a, b) => a - b).slice(-20)) {
+        try { if (await read(id, await page(`/problemset/result/${id}/`))) again = true; } catch (e) { failed = e; }
+      }
+      if (failed) throw failed;
+      return again;
+    });
+    // Other extensions can submit from the problem page without leaving it.
+    new PerformanceObserver((l) => { if (l.getEntries().some((e) => /\/course\/send\.php/.test(e.name))) restart(); }).observe({ type: 'resource' });
   }
 
   const all = {
@@ -248,5 +349,5 @@
     'www.codechef.com': { id: 'codechef', contest: () => /^\/[A-Z][A-Z0-9_]*(\/|$)/.test(location.pathname), current: ccCurrent, watch: fromHook('codechef', { accepted: 'ac', wrong: 'wa', time: 'tle', runtime: 're', compile: 'ce' }, () => ccCurrent()) },
   };
   CS.site = all[location.hostname];
-  CS.cfFinal = cfFinal; CS.acTime = acTime; // for the tests
+  CS.cfFinal = cfFinal; CS.siteTime = siteTime; // for the tests
 })();

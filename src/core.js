@@ -158,6 +158,8 @@
     if (s.seen.length > 500) s.seen.splice(0, s.seen.length - 500);
 
     const at = ev.at || now;
+    // A miss from before the win, heard about only now: that fight is over.
+    if (ev.verdict !== 'ac' && s.kills[ev.key] && at < s.kills[ev.key].at) return null;
     const f = getFight(s, ev.key, at);
     // A late result from before this fight was opened: a dare taken since then does not apply.
     // The minute of slack allows for the judge's clock differing from ours.
