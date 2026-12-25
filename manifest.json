@@ -1,7 +1,7 @@
 {
   "manifest_version": 3,
   "name": "codeSlayer",
-  "version": "1.2.3",
+  "version": "1.2.4",
   "description": "Every coding problem hatches its own monster. Slay it by solving. LeetCode, Codeforces, AtCoder, CodeChef and CSES.",
   "minimum_chrome_version": "111",
   "permissions": ["storage", "alarms"],

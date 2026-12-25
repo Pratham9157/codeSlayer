@@ -242,16 +242,34 @@
     level: () => { [220, 261.6, 329.6].forEach((f, i) => ring(2.2 + i * 0.4, f, 2.6, 0.32)); choir(2.4, 3.2, DOOM, 0.07); },
   };
   CS.volume = 50;
-  CS.sound = (name) => {
+  function emit(name) {
     try {
       if (!ac) boot();
-      if (ac.state === 'suspended') {
-        // Browsers may hold sound back until the page is clicked; it then plays on that first click.
-        ac.resume();
-        for (const type of ['pointerdown', 'keydown']) addEventListener(type, () => ac.resume(), { once: true, capture: true });
-      }
+      if (ac.state === 'suspended') ac.resume();
       out.gain.value = LOUDEST * (CS.volume / 100) ** 1.5;
       SOUNDS[name]();
-    } catch { /* audio blocked */ }
+    } catch { /* no audio device */ }
+  }
+  // Browsers hold sound back until the page is clicked, unless you trust the site with sound. Merely touching
+  // audio before that is logged as an error, once per note, so ask first: an empty player is refused quietly.
+  const touched = () => navigator.userActivation.hasBeenActive;
+  const allowed = () => Promise.race([
+    new Audio().play().then(() => true, (e) => e.name !== 'NotAllowedError'),
+    new Promise((r) => setTimeout(r, 50, true)), // allowed, but with nothing to play it never answers
+  ]);
+  const TOUCHES = ['pointerdown', 'pointerup', 'keydown', 'keyup'];
+  let held = [], heldAt = 0;
+  function release() {
+    if (!touched()) return; // Escape, for one, does not count
+    for (const type of TOUCHES) removeEventListener(type, release, true);
+    held.splice(0).forEach(emit);
+  }
+  CS.sound = async (name) => {
+    if (touched() || await allowed()) { emit(name); return; }
+    // Plays on the first click. Only the latest result: older ones would all sound at the same moment.
+    if (Date.now() - heldAt > 1500) held = [];
+    heldAt = Date.now();
+    held.push(name);
+    for (const type of TOUCHES) addEventListener(type, release, true);
   };
 })();
