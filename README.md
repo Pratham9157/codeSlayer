@@ -60,7 +60,7 @@ Progress stays in your browser (`chrome.storage.local`). The extension has no se
 - `src/fx.js`, `src/content.js`: effects and the on-page widget.
 - `popup/`: the extension's popup.
 
-Run the rule tests with `node --test tests/`. There is no build step: load the repo folder itself as the unpacked extension.
+There is no build step: load the repo folder itself as the unpacked extension.
 
 ## Contributing
 
