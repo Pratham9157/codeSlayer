@@ -6,6 +6,8 @@
 
 ![A monster beside a CSES problem, with three dares to choose from](docs/fight.png)
 
+![The Backtrack Axe splitting a monster in the CSES arena](docs/scene.png)
+
 | Slay it | Collect it |
 | --- | --- |
 | ![Victory window with XP and a weapon drop](docs/victory.png) | ![Popup showing the monster collection](docs/monsters.png) |
@@ -15,7 +17,8 @@
 - **Five sites, one collection.** XP, weapons and streaks carry over between all of them.
 - **Counts results you didn't wait for.** Leave the page or close the tab while the judge is still working, and the result is picked up the next time you're on that site, for up to a week.
 - **Works with your editor.** Solutions sent from VS Code with [CPH](https://github.com/agrawal-d/cph) and its CPH Submit add-on count on CSES and Codeforces.
-- **A different sound for every moment:** a mocking laugh for a wrong answer, breaking glass for a lost dare, a blade and a scream for a kill.
+- **A fight scene for every kill.** Your weapon kills the way its algorithm works: the Binary Blade keeps halving, the Backtrack Axe misses and comes back, the Recursion Staff folds the monster into itself. All 16 creature types fight back, and each site has its own arena.
+- **A different sound for every moment:** a mocking laugh for a wrong answer, breaking glass for a lost dare, and its own score for each weapon's kill.
 - **Finds your next problem.** The popup's Hunt tab opens a random LeetCode, CSES or Codeforces problem at the difficulty you pick.
 - **Stays out of the way.** Drag the monster anywhere or minimise it. It switches itself off during live contests.
 
@@ -39,6 +42,8 @@ Disabling codeSlayer keeps your progress. **Removing it deletes everything.** To
 ## Rules
 
 Monsters bleed more as their health drops. You can turn blood off in the settings.
+
+Fight scenes last about four seconds, longer against harder monsters. Click or press Esc to skip one, or turn them off in the settings. They stay off if your system is set to reduce motion.
 
 Turn your volume down before your first kill. The slider is in the settings too.
 
@@ -71,7 +76,8 @@ Progress stays in your browser (`chrome.storage.local`). The extension has no se
 - `src/backup.js`: exporting and importing progress.
 - `src/background.js`: checks for new versions.
 - `src/hook.js`: spots LeetCode and CodeChef verdicts in the page's own traffic.
-- `src/fx.js`, `src/content.js`: effects and the on-page widget.
+- `src/scenes.js`, `src/arenas.js`: the fight scenes and the places they happen in.
+- `src/fx.js`, `src/content.js`: sounds, sparks and the on-page widget.
 - `popup/`: the extension's popup.
 
 There is no build step: load the repo folder itself as the unpacked extension.

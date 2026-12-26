@@ -3,7 +3,7 @@
   'use strict';
   const CS = globalThis.CS;
   const calm = matchMedia('(prefers-reduced-motion: reduce)');
-  let cv, cx, parts = [], raf = 0, last = 0;
+  let cv, cx, parts = [], flights = [], raf = 0, last = 0;
 
   CS.initFx = (root) => {
     cv = document.createElement('canvas');
@@ -35,7 +35,8 @@
       cx.restore();
     }
     cx.globalAlpha = 1;
-    if (parts.length) raf = requestAnimationFrame(tick);
+    flights = flights.filter((f) => f(t));
+    if (parts.length || flights.length) raf = requestAnimationFrame(tick);
     else { cx.clearRect(0, 0, cv.width, cv.height); raf = 0; }
   }
 
@@ -65,6 +66,31 @@
     }));
   };
 
+  // Flies a slain monster's pixels home: each to its own spot in the picture on `canvas`.
+  // bits: { x, y, s, c } on the screen, { u, v } from 0 to 1 in the picture.
+  CS.gather = (bits, canvas, done) => {
+    const n = canvas.width, pen = canvas.getContext('2d');
+    let left = bits.length, start = 0;
+    for (const b of bits) { b.wait = Math.random() * 0.3; b.len = rnd(0.4, 0.65); b.bend = rnd(-0.5, 0.5); }
+    const over = () => { fly = null; done(); };
+    let fly = (t) => {
+      if (!canvas.isConnected) return over();
+      const r = canvas.getBoundingClientRect(), cell = r.width / n;
+      start = start || t;
+      for (const b of bits) {
+        if (b.home) continue;
+        const p = Math.max(0, ((t - start) / 1000 - b.wait) / b.len), q = Math.min(1, p) ** 2.2;
+        const tx = r.left + b.u * r.width, ty = r.top + b.v * r.height, side = Math.sin(q * Math.PI) * b.bend, size = b.s + (cell / 2 - b.s) * q;
+        cx.fillStyle = b.c;
+        cx.fillRect(b.x + (tx - b.x) * q - (ty - b.y) * side, b.y + (ty - b.y) * q + (tx - b.x) * side, size, size);
+        if (p >= 1) { b.home = true; left--; pen.fillStyle = b.c; pen.fillRect(Math.floor(b.u * n), Math.floor(b.v * n), 1, 1); }
+      }
+      if (!left) over();
+    };
+    flights.push((t) => { if (fly) fly(t); return !!fly; });
+    if (!raf) { last = performance.now(); raf = requestAnimationFrame(tick); }
+  };
+
   // LeetCode uses Monaco, Codeforces uses Ace, others use CodeMirror.
   const EDITORS = '.monaco-editor, .ace_editor, .CodeMirror, .cm-editor';
   CS.editorOf = (t) => (t && t.closest && t.closest(EDITORS)) || (t && t.matches && t.matches('textarea[name="source"], textarea[name="sourceCode"]') ? t : null);
@@ -78,6 +104,7 @@
   // ---- sound: everything is synthesised, no audio files ----
   const LOUDEST = 1.7; // gain at 100% volume; the limiter below stops it from clipping
   let ac, out;
+  let bus, lead = 0; // where the notes go, and how much later than asked
   function boot() {
     ac = new AudioContext();
     out = ac.createGain();
@@ -106,7 +133,7 @@
   // The throat texture is random, never a steady flutter, and the pitch never slides down:
   // those two things are what turn a growl into a fart.
   function growl(at, len, vol, { pitch = 62, rise = 1, swellFor = 0.35 } = {}) {
-    const t = ac.currentTime + at, g = ac.createGain(), throat = ac.createGain(), dark = ac.createBiquadFilter();
+    const t = ac.currentTime + lead + at, g = ac.createGain(), throat = ac.createGain(), dark = ac.createBiquadFilter();
     swell(g, t, len, vol, len * swellFor);
     const n = Math.floor(ac.sampleRate * len), wobble = ac.createBuffer(1, n, ac.sampleRate), d = wobble.getChannelData(0);
     const ease = 1 - Math.exp(-2 * Math.PI * 14 / ac.sampleRate);
@@ -134,11 +161,11 @@
       o.connect(level).connect(throat); o.start(t); o.stop(t + len);
     }
     dark.type = 'lowpass'; dark.frequency.value = 480;
-    throat.connect(dark).connect(g).connect(out);
+    throat.connect(dark).connect(g).connect(bus);
   }
   // Many soft, low voices holding a sour chord.
   function choir(at, len, notes, vol) {
-    const t = ac.currentTime + at, g = ac.createGain(), soft = ac.createBiquadFilter();
+    const t = ac.currentTime + lead + at, g = ac.createGain(), soft = ac.createBiquadFilter();
     swell(g, t, len, vol, len * 0.4);
     soft.type = 'lowpass'; soft.frequency.value = 420;
     for (const note of notes) for (let i = 0; i < 4; i++) {
@@ -148,7 +175,7 @@
       drift.connect(depth).connect(o.frequency); o.connect(soft);
       for (const x of [o, drift]) { x.start(t); x.stop(t + len); }
     }
-    soft.connect(g).connect(out);
+    soft.connect(g).connect(bus);
   }
   function noise(len) {
     const n = Math.floor(ac.sampleRate * len), buf = ac.createBuffer(1, n, ac.sampleRate), d = buf.getChannelData(0), src = ac.createBufferSource();
@@ -157,39 +184,39 @@
     return src;
   }
   function thump(at, freq, vol) {
-    const t = ac.currentTime + at, o = ac.createOscillator(), g = ac.createGain();
+    const t = ac.currentTime + lead + at, o = ac.createOscillator(), g = ac.createGain();
     o.frequency.setValueAtTime(freq, t); o.frequency.exponentialRampToValueAtTime(freq * 0.55, t + 0.4);
     swell(g, t, 0.45, vol, 0.03);
-    o.connect(g).connect(out); o.start(t); o.stop(t + 0.46);
+    o.connect(g).connect(bus); o.start(t); o.stop(t + 0.46);
   }
   // Filtered noise whose colour slides: a hiss, a swish, a wet splat or a snap, depending on the numbers.
   function gust(at, len, vol, type, from, to, { q = 1, attack = 0.005 } = {}) {
-    const t = ac.currentTime + at, src = noise(len), f = ac.createBiquadFilter(), g = ac.createGain();
+    const t = ac.currentTime + lead + at, src = noise(len), f = ac.createBiquadFilter(), g = ac.createGain();
     f.type = type; f.Q.value = q;
     f.frequency.setValueAtTime(from, t); f.frequency.exponentialRampToValueAtTime(to, t + len);
     swell(g, t, len, vol, attack);
-    src.connect(f).connect(g).connect(out); src.start(t);
+    src.connect(f).connect(g).connect(bus); src.start(t);
   }
   // Struck metal or glass: overtones that do not line up, the high ones dying first.
   function ring(at, freq, len, vol, tones = [1, 2.01, 2.76, 5.4]) {
-    const t = ac.currentTime + at;
+    const t = ac.currentTime + lead + at;
     tones.forEach((tone, i) => {
       const o = ac.createOscillator(), g = ac.createGain();
       o.frequency.value = freq * tone;
       swell(g, t, len / (1 + i * 0.6), vol / (1 + i), 0.004);
-      o.connect(g).connect(out); o.start(t); o.stop(t + len);
+      o.connect(g).connect(bus); o.start(t); o.stop(t + len);
     });
   }
   // A short, round note that slides: a gulp.
   function blip(at, from, to, len, vol) {
-    const t = ac.currentTime + at, o = ac.createOscillator(), g = ac.createGain();
+    const t = ac.currentTime + lead + at, o = ac.createOscillator(), g = ac.createGain();
     o.frequency.setValueAtTime(from, t); o.frequency.exponentialRampToValueAtTime(to, t + len);
     swell(g, t, len, vol, len * 0.4);
-    o.connect(g).connect(out); o.start(t); o.stop(t + len);
+    o.connect(g).connect(bus); o.start(t); o.stop(t + len);
   }
   // One "ha" of a deep, mocking laugh: a puff of breath, then an open throat.
   function ha(at, pitch, len, vol) {
-    const t = ac.currentTime + at, g = ac.createGain();
+    const t = ac.currentTime + lead + at, g = ac.createGain();
     swell(g, t, len, vol, 0.03);
     gust(at, len * 0.6, vol * 0.5, 'bandpass', 1300, 900, { q: 1.5 });
     for (const [freq, q, amount] of [[620, 5, 1], [1080, 7, 0.7], [2400, 8, 0.25]]) {
@@ -202,11 +229,11 @@
       }
       f.connect(level).connect(g);
     }
-    g.connect(out);
+    g.connect(bus);
   }
   // An inhuman shriek, buried in the echo. Only for the two biggest moments: a kill and a rage.
   function scream(at, len, from, to, vol) {
-    const t = ac.currentTime + at, g = ac.createGain(), f = ac.createBiquadFilter();
+    const t = ac.currentTime + lead + at, g = ac.createGain(), f = ac.createBiquadFilter();
     swell(g, t, len, vol, len * 0.3);
     f.type = 'bandpass'; f.Q.value = 1.5; f.frequency.setValueAtTime(from * 2, t); f.frequency.exponentialRampToValueAtTime(to * 2, t + len);
     for (const tune of [1, 1.07, 1.43]) {
@@ -215,7 +242,7 @@
       for (let i = 0; i <= len * 40; i++) o.frequency.setValueAtTime(from * tune * (to / from) ** (i / (len * 40)) * rnd(0.86, 1.16), t + i / 40);
       o.connect(f); o.start(t); o.stop(t + len);
     }
-    f.connect(g).connect(out);
+    f.connect(g).connect(bus);
   }
 
   // Low notes at least 45 Hz apart (or nearly touching), so they never beat in the fart range.
@@ -239,16 +266,60 @@
     // heartbeat: a card slides over, then two slow beats
     card: () => { gust(0, 0.12, 0.35, 'bandpass', 1800, 4200, { q: 1.2, attack: 0.06 }); [0.2, 0.48, 1.2, 1.48].forEach((at, i) => thump(at, i % 2 ? 80 : 95, i % 2 ? 0.45 : 0.6)); },
     // bells: three rising tolls over a low choir, after the kill has died away
+    // the death on its own, after a fight scene has done the rest
+    slain: () => { gust(0.02, 0.4, 1, 'lowpass', 1500, 160, { q: 4 }); thump(0, 110, 0.4); scream(0.1, 1.3, 720, 230, 0.2); },
     level: () => { [220, 261.6, 329.6].forEach((f, i) => ring(2.2 + i * 0.4, f, 2.6, 0.32)); choir(2.4, 3.2, DOOM, 0.07); },
   };
+  // The sounds of a fight scene, n counting repeats of the same one.
+  const PENTA = [1, 1.125, 1.26, 1.5, 1.68, 2, 2.25, 2.52];
+  const CUES = {
+    open: () => { gust(0, 0.4, 0.5, 'bandpass', 500, 4200, { q: 1.6, attack: 0.25 }); ring(0.14, 2100, 0.5, 0.04); },
+    wake: () => { thump(0, 62, 0.8); gust(0, 0.5, 0.5, 'lowpass', 700, 90); choir(0, 1, [65.4, 130.8], 0.16); },
+    swish: () => gust(0, 0.2, 0.6, 'bandpass', 1100, 5200, { q: 2, attack: 0.1 }),
+    // thrown away and coming back: the blades beat slower and softer, then faster and louder
+    whirl: () => [0, 0.09, 0.19, 0.3, 0.42].forEach((at, i) => { gust(at, 0.1, 0.8 - i * 0.14, 'lowpass', 900 - i * 120, 200, { q: 4, attack: 0.04 }); blip(at, 210 - i * 22, 150 - i * 15, 0.09, 0.22 - i * 0.035); }),
+    back: () => [0, 0.12, 0.22, 0.31, 0.38, 0.44].forEach((at, i) => { gust(at, 0.1, 0.3 + i * 0.14, 'lowpass', 400 + i * 170, 200, { q: 4, attack: 0.04 }); blip(at, 110 + i * 26, 90 + i * 20, 0.09, 0.1 + i * 0.045); }),
+    chop: () => { thump(0, 130, 0.9); thump(0.01, 210, 0.5); gust(0, 0.1, 1.2, 'lowpass', 2200, 300, { q: 2 }); [0.09, 0.14, 0.21, 0.3].forEach((at) => gust(at, 0.04, 0.5, 'bandpass', rnd(700, 1100), 500, { q: 6 })); },
+    dash: () => gust(0, 0.12, 0.8, 'bandpass', 4200, 900, { q: 1, attack: 0.01 }),
+    clang: () => { ring(0, 1450, 0.35, 0.09); ring(0.05, 1130, 0.3, 0.05); },
+    // an octave lower with every halving
+    halve: (n) => { gust(0, 0.1, 0.5, 'highpass', 3600, 1800, { attack: 0.004 }); ring(0, 2600 / 2 ** n, 0.8, 0.2, [1, 1.5, 2.01]); },
+    // two notes, one from each end, closing in on the one in the middle
+    meet: (n) => { ring(0, [220, 311, 392, 466][n], 0.2, 0.26, [1, 2]); ring(0.05, [990, 698, 554, 466][n], 0.2, 0.2, [1, 2]); },
+    pin: () => { thump(0, 95, 0.8); ring(0, 466, 0.9, 0.2, [1, 2, 3]); ring(0, 1864, 0.4, 0.08); },
+    ping: (n) => { ring(0, 880 * PENTA[n % 8], 0.5, 0.1, [1]); ring(0.12, 880 * PENTA[n % 8], 0.4, 0.035, [1]); },
+    zip: (n) => blip(0, 700 * PENTA[n % 8], 2600 * PENTA[n % 8], 0.07, 0.3),
+    poke: (n) => { blip(0, 380 * PENTA[n % 8], 560 * PENTA[n % 8], 0.07, 0.25); gust(0, 0.05, 0.4, 'lowpass', 1800, 500); },
+    smash: () => { thump(0, 48, 1); thump(0.02, 90, 0.7); gust(0, 0.9, 1.2, 'lowpass', 1400, 60); for (let i = 0; i < 5; i++) gust(0.12 + i * rnd(0.06, 0.11), 0.06, 0.4, 'bandpass', rnd(500, 1300), 300); },
+    dim: () => { choir(0, 1.1, [98, 103.8], 0.2); gust(0, 0.7, 0.25, 'lowpass', 900, 90, { attack: 0.3 }); },
+    // a heart, twice, and then nothing
+    hold: () => [0.02, 0.2, 0.42, 0.56].forEach((at, i) => thump(at, i % 2 ? 58 : 68, 0.75 - i * 0.12)),
+    sweep: () => gust(0, 0.6, 1.1, 'bandpass', 240, 2400, { q: 3, attack: 0.36 }),
+    bell: () => ring(0, 740, 2.4, 0.16, [1, 2.4, 3.9]),
+    toll: () => { ring(0, 110, 2.6, 0.5, [1, 2, 2.4, 3, 4.5]); choir(0, 1.4, [130.8, 196, 261.6], 0.16); },
+    hum: (n) => { ring(0, 196 * PENTA[(n * 2) % 8], 0.7, 0.16, [1, 1.005, 2]); blip(0, 500 / (n + 1), 900 / (n + 1), 0.18, 0.1); },
+    blast: () => { gust(0, 1.1, 1, 'lowpass', 4200, 110, { attack: 0.01 }); [196, 294, 392].forEach((f, i) => ring(i * 0.05, f, 1.2, 0.13)); },
+    twang: (n) => { blip(0, 330 + n * 40, 170, 0.16, 0.35); gust(0, 0.08, 0.3, 'highpass', 3000, 5000); },
+    thud: (n) => { for (let i = 0; i <= n; i++) { thump(i * 0.025, 170, 0.18); gust(i * 0.025, 0.05, 0.35, 'lowpass', 1200, 300); } },
+    draw: () => { for (let i = 0; i < 7; i++) gust(i * 0.045, 0.03, 0.2, 'bandpass', 700 + i * 90, 600, { q: 5 }); blip(0, 120, 420, 0.4, 0.12); },
+    spit: () => { gust(0, 0.16, 0.6, 'lowpass', 1100, 200, { q: 3 }); blip(0, 320, 130, 0.12, 0.2); },
+    roar: () => { gust(0, 0.62, 1.1, 'bandpass', 280, 900, { q: 0.7, attack: 0.15 }); gust(0.05, 0.5, 0.3, 'highpass', 2500, 4000, { attack: 0.2 }); },
+    beam: () => { ring(0, 620, 0.55, 0.1, [1, 1.01, 1.5, 3]); gust(0, 0.4, 0.3, 'bandpass', 2400, 3600, { q: 6, attack: 0.02 }); },
+    darts: () => { for (let i = 0; i < 9; i++) gust(i * 0.03, 0.04, 0.35, 'highpass', rnd(3500, 6000), 2500); },
+    claw: () => [0, 0.05, 0.1].forEach((at) => gust(at, 0.12, 0.7, 'bandpass', 3400, 800, { q: 1.6, attack: 0.01 })),
+    shriek: () => [0, 0.09, 0.18, 0.27].forEach((at) => blip(at, 2100, 1100, 0.11, 0.1)),
+    fury: () => { scream(0, 0.6, 380, 620, 0.2); thump(0, 70, 0.7); thump(0.2, 70, 0.7); },
+    slain: () => SOUNDS.slain(),
+  };
   CS.volume = 50;
-  function emit(name) {
-    try {
-      if (!ac) boot();
-      if (ac.state === 'suspended') ac.resume();
-      out.gain.value = LOUDEST * (CS.volume / 100) ** 1.5;
-      SOUNDS[name]();
-    } catch { /* no audio device */ }
+  function ready() {
+    if (!ac) boot();
+    if (ac.state === 'suspended') ac.resume();
+    out.gain.value = LOUDEST * (CS.volume / 100) ** 1.5;
+    bus = out; lead = 0;
+  }
+  function emit([name, wait]) {
+    try { ready(); lead = wait; SOUNDS[name](); } catch { /* no audio device */ }
   }
   // Browsers hold sound back until the page is clicked, unless you trust the site with sound. Merely touching
   // audio before that is logged as an error, once per note, so ask first: an empty player is refused quietly.
@@ -264,12 +335,29 @@
     for (const type of TOUCHES) removeEventListener(type, release, true);
     held.splice(0).forEach(emit);
   }
-  CS.sound = async (name) => {
-    if (touched() || await allowed()) { emit(name); return; }
+  // wait: seconds to play it later (or earlier, for sounds that leave room for another one first).
+  CS.sound = async (name, wait = 0) => {
+    if (touched() || await allowed()) { emit([name, wait]); return; }
     // Plays on the first click. Only the latest result: older ones would all sound at the same moment.
     if (Date.now() - heldAt > 1500) held = [];
     heldAt = Date.now();
-    held.push(name);
+    if (!held.some(([same]) => same === name)) held.push([name, wait]);
     for (const type of TOUCHES) addEventListener(type, release, true);
+  };
+  // Plays the cues [time, name, n] of a fight scene, in a moment. Resolves to null if the page may not make
+  // sound yet, else to { at(), stop() }: at() says how many seconds into it the sound is right now.
+  CS.score = async (cues) => {
+    if (!touched() && !(await allowed())) return null;
+    try {
+      const first = !ac;
+      ready();
+      if (ac.state !== 'running') await Promise.race([ac.resume(), new Promise((r) => setTimeout(r, 400))]);
+      ready();
+      const ahead = first ? 0.3 : 0.08, zero = ac.currentTime + ahead, own = bus = ac.createGain(); // the first time takes a while
+      own.connect(out);
+      for (const [at, name, n] of cues) { lead = ahead + at; CUES[name](n); }
+      bus = out; lead = 0;
+      return { at: () => ac.currentTime - zero, stop: () => { own.gain.setTargetAtTime(0, ac.currentTime, 0.04); setTimeout(() => own.disconnect(), 400); } };
+    } catch { return null; }
   };
 })();

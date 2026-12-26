@@ -18,7 +18,7 @@
     },
     {
       "matches": ["https://leetcode.com/*", "https://codeforces.com/*", "https://atcoder.jp/contests/*", "https://cses.fi/problemset/*", "https://www.codechef.com/*"],
-      "js": ["src/core.js", "src/store.js", "src/monsters.js", "src/loot.js", "src/cses.js", "src/sites.js", "src/fx.js", "src/content.js"],
+      "js": ["src/core.js", "src/store.js", "src/monsters.js", "src/loot.js", "src/cses.js", "src/sites.js", "src/fx.js", "src/arenas.js", "src/scenes.js", "src/content.js"],
       "run_at": "document_idle"
     }
   ]

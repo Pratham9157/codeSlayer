@@ -43,6 +43,7 @@
     .pet.jump{animation:jump .4s ease-out 2}
     .stage{position:relative;width:140px;margin:0 auto}
     .win .slash{position:absolute;left:28px;top:-14px;width:84px;height:84px;transform-origin:20% 100%;animation:swing .55s ease-in both}
+    .stage.done canvas{animation:shine .5s ease-out}
     .loot{display:flex;align-items:center;gap:10px;text-align:left;margin-top:10px;padding:8px 10px;background:#2a1a1d;}
     .win .loot canvas{width:42px;height:42px;flex:none}
     .combo{position:absolute;right:10px;bottom:6px;color:#ffc145;font-weight:700;font-size:16px}
@@ -78,6 +79,7 @@
     @keyframes lunge{40%{transform:scale(1.5) translateY(8px)}}
     @keyframes jump{50%{transform:translate(12px,-22px)}}
     @keyframes swing{0%{transform:rotate(-70deg);opacity:0}30%{opacity:1}65%{transform:rotate(-80deg)}100%{transform:rotate(70deg)}}
+    @keyframes shine{0%{filter:brightness(2.6) drop-shadow(0 0 18px #ffc145)}100%{filter:none}}
     @keyframes pop{from{opacity:0;transform:translate(-50%,-44%)}}
     @media (prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}}
   `;
@@ -313,8 +315,6 @@
     if (out.kind === 'kill') {
       say.hidden = true;
       clearFog();
-      play('kill');
-      if ((out.leveled || out.healed) && state.settings.sound) CS.sound(out.leveled ? 'level' : 'heal');
       victory(ev, out);
     } else {
       play(out.knockout ? 'rage' : out.kind);
@@ -356,12 +356,14 @@
     present(box);
   }
 
+  const calm = matchMedia('(prefers-reduced-motion: reduce)');
   function victory(ev, out) {
-    const m = CS.wounded(CS.monster(ev.key, ev.tier), 10);
-    const c = h('canvas'); CS.paint(c, m);
+    const whole = CS.monster(ev.key, ev.tier), m = CS.wounded(whole, 10);
+    const c = h('canvas'), xp = h('div', 'xp', `+${out.xp} XP`), stage = h('div', 'stage', c);
     const btns = [];
-    const blade = h('canvas', 'slash'); CS.paint(blade, CS.weaponArt(state.gear.equipped));
-    const box = h('div', 'win', h('div', 'stage', c, blade), h('h2', '', `${m.name} slain`), h('div', 'sub', ev.title), h('div', 'xp', `+${out.xp} XP`), h('div', 'sub', out.parts.join(' · ')));
+    // A drop replaces the twig at once, but this kill was still the twig's.
+    const weapon = out.drop && out.drop === state.gear.equipped ? 'twig' : state.gear.equipped;
+    const box = h('div', 'win', stage, h('h2', '', `${m.name} slain`), h('div', 'sub', ev.title), xp, h('div', 'sub', out.parts.join(' · ')));
     if (out.lost) box.append(h('div', 'sub', `${out.lost} was lost: no dare bonus`));
     if (out.healed) box.append(h('div', 'lvl', out.revenge ? 'Revenge! You are healed.' : 'You are healed!'));
     if (out.leveled) box.append(h('div', 'lvl', `Level ${out.level}!` + (out.unlocked.length ? ` New sparks: ${out.unlocked.join(', ')}` : '')));
@@ -376,8 +378,43 @@
       next.onclick = () => { location.href = site.id === 'cses' ? CS.csesHunt(state, ev.tier) : CS.leetHunt(state, Math.min(3, ev.tier)); };
       btns.push(next);
     }
-    present(box, ...btns);
-    setTimeout(() => { if (!box.isConnected) return; CS.shatter(m, c.getBoundingClientRect()); CS.paint(c, m, { flat: '#3a2328' }); blade.remove(); }, 550);
+    const extra = (wait) => { if ((out.leveled || out.healed) && state.settings.sound) CS.sound(out.leveled ? 'level' : 'heal', wait); };
+    const scene = state.settings.scenes && !calm.matches;
+    if (!scene || document.hidden) { play('kill'); extra(0); }
+    if (!scene) {
+      const blade = h('canvas', 'slash');
+      CS.paint(blade, CS.weaponArt(weapon)); CS.paint(c, m); stage.append(blade);
+      present(box, ...btns);
+      setTimeout(() => { if (!box.isConnected) return; CS.shatter(m, c.getBoundingClientRect()); CS.paint(c, m, { flat: '#3a2328' }); blade.remove(); }, 550);
+      return;
+    }
+    // The fight first, once someone is looking. Then its pixels fly together again as your trophy.
+    if (closeWin) closeWin();
+    const heard = document.hidden, ally = state.pet !== ev.key && state.kills[state.pet];
+    let running = null;
+    const cancel = () => { document.removeEventListener('visibilitychange', roll); if (running) running.stop(); if (closeWin === cancel) closeWin = null; };
+    function roll() {
+      if (document.hidden) return;
+      document.removeEventListener('visibilitychange', roll);
+      if (state.settings.sound) lastSound = { at: Date.now(), rank: LOUD.length };
+      CS.volume = state.settings.volume; CS.blood = state.settings.blood;
+      running = CS.scene({
+        root, monster: m, tier: ev.tier, weapon, pet: ally ? CS.monster(state.pet, ally.tier) : null, site: site.id, short: out.rematch, sound: state.settings.sound,
+        onEnd(bits) {
+          running = null; closeWin = null;
+          CS.paint(c, whole, bits ? { flat: '#3a2328' } : {});
+          present(box, ...btns);
+          if (!heard) extra(out.leveled ? -1.9 : -1.4); // the kill they wait for is over
+          if (!bits) return;
+          xp.textContent = '+0 XP';
+          const from = performance.now(), count = () => { const p = Math.min(1, (performance.now() - from) / 900); xp.textContent = `+${Math.round(out.xp * (1 - (1 - p) ** 2))} XP`; if (p < 1 && box.isConnected) requestAnimationFrame(count); };
+          count();
+          CS.gather(bits, c, () => { if (c.isConnected) CS.paint(c, whole); xp.textContent = `+${out.xp} XP`; stage.classList.add('done'); });
+        },
+      });
+    }
+    closeWin = cancel;
+    document.addEventListener('visibilitychange', roll); roll();
   }
 
   // ---- typing: combo, sparks, fog ----
