@@ -9,7 +9,6 @@
   const clamp = (x, a = 0, b = 1) => Math.min(b, Math.max(a, x));
   const lerp = (a, b, p) => a + (b - a) * p;
   const rgb = (hex) => [1, 3, 5].map((i) => parseInt(hex.slice(i, i + 2), 16));
-  const vivid = (hex) => { const c = rgb(hex), hi = Math.max(...c); return (hi - Math.min(...c)) / hi > 0.3; };
   // The same colour, light enough to read on a dark picture.
   const readable = (hex) => { let c = rgb(hex); while (c[0] * 0.3 + c[1] * 0.59 + c[2] * 0.11 < 165) c = c.map((x) => x + (255 - x) * 0.12); return `rgb(${c.map(Math.round).join(',')})`; };
   const sheet = (w, h) => { const c = document.createElement('canvas'); c.width = Math.max(1, w); c.height = Math.max(1, h); return c; };
@@ -45,7 +44,7 @@
     for (let y = 0; y < n; y++) for (let x = 0; x < n; x++) if (on[y * n + x]) deep[y * n + x] = Math.min(deep[y * n + x], h(y - 1, x) + 1, h(y, x - 1) + 1);
     for (let y = n - 1; y >= 0; y--) for (let x = n - 1; x >= 0; x--) if (on[y * n + x]) deep[y * n + x] = Math.min(deep[y * n + x], h(y + 1, x) + 1, h(y, x + 1) + 1);
     // Half of the outline is enough at this size.
-    for (let i = 0; i < n * n; i++) if (g[Math.floor(i / n)][i % n] === 5 && deep[i] <= n / 40) { on[i] = 0; deep[i] = 0; }
+    if (times) for (let i = 0; i < n * n; i++) if (g[Math.floor(i / n)][i % n] === 5 && deep[i] <= n / 40) { on[i] = 0; deep[i] = 0; }
     const round = n / 7;
     deep = deep.map((d) => Math.sqrt(1 - (1 - Math.min(d, round) / round) ** 2) * round * 0.9);
     deep = deep.map((d, i) => (on[i] ? (d * 2 + (deep[i - 1] || 0) + (deep[i + 1] || 0) + (deep[i - n] || 0) + (deep[i + n] || 0)) / 6 : 0));
@@ -136,6 +135,67 @@
     },
   };
 
+  // ---- what each weapon is made of: what drifts off it all the time, and what it does when it kills ----
+  const BITS = {
+    leaf: [['..##', '.###', '###.', '#...'], ['.....', '.###.', '#####', '.....'], ['##..', '###.', '.###', '...#'], ['.##.', '.##.', '.##.', '.#..']], zero: [['###', '#.#', '#.#', '#.#', '###']], one: [['.#.', '##.', '.#.', '.#.', '###']],
+    coin: [['.###.', '#####', '#####', '#####', '.###.'], ['.##.', '####', '####', '####', '.##.'], ['#', '#', '#', '#', '#'], ['.##.', '####', '####', '####', '.##.']],
+    star: [['#'], ['.#.', '###', '.#.'], ['..#..', '..#..', '##.##', '..#..', '..#..'], ['.#.', '###', '.#.']], frame: [['#####', '#...#', '#...#', '#...#', '#####'], ['###', '#.#', '###'], ['#']],
+  };
+  const FIRE = ['#ff4a1c', '#ff8a2e', '#ffc145', '#fff0b0'];
+  const ELEMENTS = {
+    twig: { // leaves
+      rate: 9, air: (S, x, y) => S.add({ x, y, vx: rnd(-40, 10), vy: rnd(-24, 6), g: 46, drag: 1, glyph: BITS.leaf, c: one(['#8fbf3a', '#d4ec8a', '#658a1d']), ttl: rnd(0.5, 1) }),
+      kill(S) { for (let i = 0; i < 54; i++) { const a = rnd(0, TAU); S.add({ x: S.m.x, y: S.m.y, vx: Math.cos(a) * rnd(60, 230), vy: Math.sin(a) * rnd(60, 190), g: 20, drag: 0.8, spin: 4.5, glyph: BITS.leaf, c: one(['#8fbf3a', '#d4ec8a', '#658a1d', '#e8b04a']), ttl: rnd(0.6, 1.2) }); } },
+      sound: 'leaves',
+    },
+    hammer: { // stone
+      rate: 14, air: (S, x, y) => S.add({ x, y, vx: rnd(-24, 24), vy: rnd(-30, 10), g: 460, c: one(['#a79c8c', '#6d6357', '#e9e0d0', '#ff5d4a']), s: one([1, 2]), ttl: rnd(0.3, 0.6), floor: true }),
+      kill(S, t) { const rocks = Array.from({ length: 9 }, (_, i) => ({ x: S.m.x + (i - 4) * 17 + rnd(-5, 5), h: rnd(26, 62) * (1 - Math.abs(i - 4) * 0.11), lean: (i - 4) * 0.09 })); S.during(t, t + 0.75, (p) => rocks.forEach((r) => S.rock(r.x, r.h * EASE.out(clamp(p * 5)) * (1 - EASE.in(clamp((p - 0.6) / 0.4))), r.lean))); },
+    },
+    spear: { // lightning, jumping from tip to tip
+      rate: 16, air: (S, x, y, w) => { const u = rnd(-34, 20) * w.s, v = u + rnd(10, 24); S.bolt(w.x + Math.cos(w.a) * u, w.y + Math.sin(w.a) * u + rnd(-4, 4), w.x + Math.cos(w.a) * v, w.y + Math.sin(w.a) * v + rnd(-6, 6), 1, 0.07); },
+      kill(S, t) { [0, 0.1, 0.22, 0.3].forEach((d, i) => S.at(t + d, () => { const x = S.m.x + [0, -34, 30, 6][i]; S.bolt(x + rnd(-40, 40), -4, x, S.floor, 3, 0.16); S.lamp(x, S.m.y, S.light, 2.6, 0.12); S.shake = Math.max(S.shake, 5); for (let k = 0; k < 9; k++) S.block(x, S.floor - 2, S.light); })); },
+      sound: 'thunder',
+    },
+    scythe: { // shadow
+      rate: 26, air: (S, x, y) => S.add({ x, y, vx: rnd(-14, 14), vy: rnd(-30, -6), g: -20, c: one(['#3d1230', '#5e1f45', '#2a0b22', '#ff5fa8']), s: one([2, 3, 4, 5]), soft: 0.75, ttl: rnd(0.35, 0.8) }),
+      kill(S, t) { const arms = Array.from({ length: 8 }, (_, i) => ({ x: S.m.x + (i - 3.5) * 19, h: rnd(54, 104), q: rnd(0, TAU) })); S.during(t, t + 0.8, (p) => arms.forEach((r) => S.tendril(r.x, r.h * EASE.out(clamp(p * 4)) * (1 - EASE.in(clamp((p - 0.6) / 0.4))), r.q))); },
+      sound: 'whisper',
+    },
+    blade: { // ones and noughts
+      rate: 15, air: (S, x, y) => S.add({ x, y, vx: rnd(-10, 10), vy: rnd(-46, -14), glyph: one([BITS.zero, BITS.one]), c: one(['#4dff8a', '#b8ffd0', '#1f9e55']), soft: 1, glow: 8, ttl: rnd(0.35, 0.8) }),
+      kill(S) { for (let i = 0; i < 84; i++) S.add({ x: S.m.x + Math.round(rnd(-11, 11)) * 7, y: S.m.y - rnd(10, 130), vy: rnd(120, 330), glyph: one([BITS.zero, BITS.one]), c: one(['#4dff8a', '#b8ffd0', '#1f9e55']), soft: 1, glow: 9, ttl: rnd(0.35, 0.85) }); },
+      sound: 'bits',
+    },
+    axe: { // fire
+      rate: 70, air: (S, x, y) => S.add({ x: x + rnd(-3, 3), y: y + rnd(-9, 5), vx: rnd(-14, 14), vy: rnd(-70, -20), g: -60, c: one(FIRE), s: one([1, 2, 3]), glow: 9, ttl: rnd(0.15, 0.45) }),
+      kill(S, t) { S.during(t, t + 0.8, (p) => { for (let i = 0; i < 9; i++) { const d = rnd(-1, 1); S.add({ x: S.m.x + d * 60, y: S.floor + 1, vx: rnd(-10, 10), vy: -rnd(60, 230) * (1.1 - Math.abs(d)) * (1.15 - p), g: -40, c: one(FIRE), s: one([2, 3, 4]), glow: 13, ttl: rnd(0.2, 0.55) }); } S.lamp(S.m.x, S.floor, '#ff8a2e', 1.4 * (1 - p), 0.05); }); },
+      sound: 'fire',
+    },
+    staff: { // echoes: every frame holds a smaller one
+      rate: 11, air: (S, x, y) => S.add({ x, y, vx: rnd(-26, 26), vy: rnd(-34, 8), drag: 1, glyph: BITS.frame, once: true, c: one(['#c77dff', '#f2e2ff', '#8a55d9']), glow: 8, ttl: rnd(0.4, 0.7) }),
+      kill(S) { for (const [r, v] of [[4, 90], [4, 170], [4, 270], [4, 400]]) S.waves.push({ x: S.m.x, y: S.m.y, r, v, c: S.light, age: 0, ttl: 0.75, square: true }); for (let i = 0; i < 26; i++) S.add({ x: S.m.x, y: S.m.y, vx: rnd(-200, 200), vy: rnd(-190, 120), drag: 1.5, glyph: BITS.frame, once: true, c: one(['#c77dff', '#f2e2ff']), glow: 9, ttl: rnd(0.6, 1.2) }); },
+    },
+    bow: { // gold
+      rate: 9, air: (S, x, y) => S.add(Math.random() < 0.4 ? { x, y, vx: rnd(-20, 20), vy: rnd(-60, -10), g: 420, glyph: BITS.coin, c: '#ffd23f', glow: 6, ttl: 1, floor: true } : { x, y, vy: -6, glyph: BITS.star, c: '#fff3c9', glow: 8, ttl: 0.45 }),
+      kill(S) { for (let i = 0; i < 64; i++) S.add({ x: S.m.x + rnd(-14, 14), y: S.m.y, vx: rnd(-190, 190), vy: rnd(-380, -110), g: 640, glyph: BITS.coin, c: one(['#ffd23f', '#ffe98a', '#e0a02a']), glow: 6, ttl: rnd(0.9, 1.6), floor: true }); },
+      sound: 'coins',
+    },
+    dagger: { // water, which finds the shortest way down by itself
+      rate: 34, air: (S, x, y) => S.add({ x, y, vx: rnd(-16, 16), vy: rnd(-20, 20), g: 380, c: one(['#2ee6c5', '#c6fff7', '#1f9aa0']), s: 1, long: 3, glow: 5, ttl: rnd(0.3, 0.7), floor: true }),
+      kill(S, t) { for (let i = 0; i < 150; i++) { const d = rnd(-1, 1); S.add({ x: S.m.x + d * 34, y: S.floor - 2, vx: d * rnd(60, 170), vy: -rnd(120, 420) * (1.1 - Math.abs(d) * 0.6), g: 680, c: one(['#2ee6c5', '#c6fff7', '#1f9aa0', '#ffffff']), s: one([1, 2, 2]), long: 4, glow: 6, ttl: rnd(0.6, 1.1), floor: true }); } [0, 0.12, 0.26].forEach((d) => S.at(t + d, () => S.waves.push({ x: S.m.x, y: S.floor + 3, r: 8, v: 230, c: S.light, age: 0, ttl: 0.6 }))); },
+      sound: 'splash',
+    },
+    katana: { // moonlight and stars
+      rate: 12, air: (S, x, y) => S.add({ x: x + rnd(-6, 6), y: y + rnd(-8, 8), vy: rnd(-8, 2), glyph: BITS.star, c: one(['#dfe6ff', '#8f9bff', '#ffd98a']), glow: 9, ttl: rnd(0.35, 0.6) }),
+      kill(S) { for (let i = 0; i < 40; i++) S.add({ x: S.m.x + rnd(-120, 120), y: S.m.y + rnd(-70, 20), vx: -14, vy: rnd(10, 46), glyph: BITS.star, turn: rnd(0, 4), c: one(['#dfe6ff', '#8f9bff', '#ffd98a']), glow: 9, ttl: rnd(0.5, 1.3) }); },
+    },
+    constant: { // light
+      rate: 24, air: (S, x, y) => S.add({ x: x + rnd(-6, 6), y, vy: rnd(-70, -24), c: one(['#ffffff', '#fff0a0', '#ffd23f']), s: one([1, 1, 2]), glow: 11, ttl: rnd(0.3, 0.7) }),
+      kill(S, t) { S.during(t, t + 0.8, (p) => S.rays(S.m.x, S.m.y, 1 - p)); },
+    },
+  };
+
   // ---- how each weapon kills. Each gets the start time and says when the killing blow lands ----
   const MOVES = {
     // print debugging: poke it, read what comes out, poke it again
@@ -174,7 +234,7 @@
       for (let i = 0; i < 3; i++) {
         const a = t + 0.26 + i * 0.17;
         S.tween(S.w, a, 0.06, { x: S.m.home - 88 + i * 9 }, 'out'); S.tween(S.w2, a, 0.06, { x: S.m.home + 88 - i * 9 }, 'out');
-        S.at(a, () => { S.say(i === 2 ? 'l + 1' : 'l++', S.w.x - 4, S.w.y - 22, { size: 8, ttl: 0.4 }); S.say('r--', S.w2.x + 4, S.w2.y - 22, { size: 8, ttl: 0.4 }); });
+        S.at(a, () => { S.say(i === 2 ? 'l + 1' : 'l++', S.w.x - 4, S.w.y - 22, { size: 8, ttl: 0.4 }); S.say('r--', S.w2.x + 4, S.w2.y - 22, { size: 8, ttl: 0.4 }); for (const y of [-7, 7]) S.bolt(S.w.x + 34, S.w.y, S.w2.x - 34, S.w2.y + y, 1, 0.12); });
         S.cue(a, 'meet', i);
       }
       const k = t + 0.98;
@@ -251,7 +311,7 @@
         S.cue(a, 'hum', i);
       }
       S.cue(k, 'blast');
-      return S.kill(k, () => { S.m.sx = S.m.sy = 1; S.echoes = []; for (const [r, v] of [[4, 150], [4, 260], [4, 390]]) S.waves.push({ x: S.m.x, y: S.m.y, r, v, c: S.light, age: 0, ttl: 0.6, round: true }); S.burst(1.7, 0, true); });
+      return S.kill(k, () => { S.m.sx = S.m.sy = 1; S.echoes = []; S.burst(1.7, 0, true); });
     },
     // greedy: whatever it has, it takes more: one arrow, two, four, eight
     bow(S, t) {
@@ -292,19 +352,21 @@
         S.cut([line(dots[1], dots[2]), line(dots[2], dots[3]), line(dots[3], dots[4])], (p) => ({ vx: (p.cx - BIG / 2) * 3.4, vy: (p.cy - BIG / 2) * 2.4 - 60, vr: rnd(-2.5, 2.5), g: 260 }));
       });
     },
-    // midnight: everything stops, one line, and only then does it notice
+    // midnight: everything stops, one line through the moon and all, and only then does it notice
     katana(S, t) {
+      const slope = 0.27, x = S.m.home, y = S.m.ground - 3; // the line rises to the right, so what is above it slides down to the left
       S.tween(S, t, 0.22, { dark: 1 }, 'out');
-      S.tween(S.w, t, 0.3, { x: S.m.home - 104, y: S.m.ground + 12, a: -0.24 }, 'out');
-      const draw = t + 0.72, k = draw + 0.5;
-      S.during(t + 0.35, draw, (p) => S.glow(S.w.x + 16, S.w.y - 5, 18 * p, S.light, 0.8));
-      S.at(draw, () => { S.w.x = S.m.home + 112; S.w.y = S.m.ground - 30; S.slash(-20, S.m.y + 42, S.W + 20, S.m.y - 48, '#ffffff', 3, 0, 0.62); S.still = true; });
-      S.cue(t, 'hold'); S.cue(draw - 0.03, 'dash'); S.cue(draw + 0.02, 'bell');
+      S.tween(S.w, t, 0.3, { x: x - 104, y: y + 104 * slope - 4, a: -Math.atan(slope) }, 'out');
+      const draw = t + 0.66, k = draw + 0.44;
+      S.during(t + 0.08, k + 0.8, (p) => S.moon(x, y, 56, slope, Math.max(0, S.time - k - 0.14) * 44, Math.min(clamp(p * 6), clamp((k + 0.8 - S.time) / 0.35))));
+      S.during(t + 0.3, draw, (p) => S.glow(S.w.x + 16, S.w.y - 5, 18 * p, S.light, 0.8));
+      S.at(draw, () => { S.w.x = x + 112; S.w.y = y - 112 * slope; S.slash(x - 150, y + 150 * slope, S.W + 20, y - (S.W + 20 - x) * slope, '#ffffff', 3, 0, 0.56); S.still = true; });
+      S.cue(t, 'hold'); S.cue(draw - 0.03, 'dash'); S.cue(draw + 0.02, 'bell'); S.cue(k + 0.8, 'thud', 2);
       S.at(k - 0.02, () => { S.still = false; });
       return S.kill(k, () => {
-        const l = Math.hypot(90, S.W + 40), n = [90 / l, (S.W + 40) / l];
-        S.cut([[n[0], n[1], n[0] * BIG / 2 + n[1] * (BIG / 2 - 3)]], (p, sides) => (sides[0] ? {} : { vx: 58, vy: -13, vr: 0.16, g: 26 }));
-      });
+        const l = Math.hypot(slope, 1), nx = slope / l, ny = 1 / l;
+        S.cut([[nx, ny, nx * BIG / 2 + ny * (BIG / 2 - 3)]], (p, sides) => (sides[0] ? {} : { vx: 0, vy: 0, slip: 0.25, ax: -640 * ny, ay: 640 * nx, vr: -3.4, g: 820, low: 13 }));
+      }, 0.98);
     },
     // O(1): one step, however big it is
     constant(S, t) {
@@ -325,7 +387,7 @@
   };
 
   // ---- the stage ----
-  // o: { root, monster, tier, weapon, pet, site, short, sound, onEnd(shards) }
+  // o: { root, monster, weapon, pet, site, short, sound, onEnd(shards) }
   // Plays once and calls onEnd at the end, however it ends: with the monster's pixels, still in the air, or
   // with null when it was skipped. stop() ends it without that call.
   CS.scene = (o) => {
@@ -337,10 +399,10 @@
     const view = sheet(vw, vh), v = view.getContext('2d');
     view.setAttribute('aria-hidden', 'true');
     view.style.cssText = 'position:fixed;inset:0;width:100%;height:100%;z-index:2147483645;cursor:pointer';
-    const look = CS.WEAPONS[o.weapon] || CS.WEAPONS.twig, light = [look.c[1], look.c[0], look.a].find(vivid) || look.a;
+    const look = CS.WEAPONS[o.weapon] || CS.WEAPONS.twig, light = look.glow, element = ELEMENTS[o.weapon] || ELEMENTS.twig;
     const place = CS.arena(o.site, W, H, floor);
     const key = rgb(place.key).map((c) => c / 255), air = rgb(place.air).map((c) => c / 255);
-    const blade = sprite(CS.weaponArt(o.weapon), 2);
+    const blade = sprite(CS.weaponArt(o.weapon, true), 0);
     blade.light([0.42, 0.42, 0.42], [{ x: 6, y: 0, z: 12, r: 90, c: [0.55, 0.55, 0.55] }]);
     const foe = sprite(o.monster, 2), pal = o.pet && sprite(o.pet, 1);
 
@@ -353,14 +415,14 @@
       return c;
     }
     const spans = [], cues = [], parts = [], slashes = [], labels = [], lamps = [], cracks = [], arrows = [];
-    let pieces = null, gone = false;
+    let pieces = null, gone = false, moons = null, due = 0;
     const mx = Math.round(W * 0.6), my = floor - 37;
 
     const S = {
       W, H, floor, light, time: 0, dt: 0, dark: 1, shake: 0, slow: 1, invert: false, still: false,
       home: { x: Math.round(Math.max(26, mx - Math.max(96, W * 0.27))), y: floor - 40 },
       m: { art: foe, x: mx, y: my, home: mx, ground: my, sx: 1, sy: 1, flash: 0, jitter: 0, kick: 0 },
-      w: { x: -60, y: floor - 40, a: -0.35, s: 1, o: 1 }, w2: null, beams: [], waves: [], echoes: [],
+      w: { x: -60, y: floor - 40, a: -0.35, s: 1, o: 1 }, w2: null, beams: [], waves: [], echoes: [], bolts: [],
       // -- the script --
       at(t, fn) { spans.push({ from: t, to: t, fn }); },
       during(from, to, fn) { spans.push({ from, to, fn }); },
@@ -377,6 +439,12 @@
       say(text, x, y, { size = 9, ttl = 0.8, still = false } = {}) { labels.push({ text, x, y, size, ttl, still, age: 0 }); },
       slash(x0, y0, x1, y1, col, w, bend = 0, ttl = 0.4) { slashes.push({ x0, y0, x1, y1, c: col, w, bend, ttl, age: 0 }); },
       shoot(x0, y0, x1, y1, speed) { const a = Math.atan2(y1 - y0, x1 - x0); arrows.push({ x: x0, y: y0, a, v: speed, left: Math.hypot(x1 - x0, y1 - y0) }); },
+      // Lightning: a line that cannot keep straight.
+      bolt(x0, y0, x1, y1, wide = 1, ttl = 0.1) {
+        let line = [[x0, y0], [x1, y1]];
+        for (let far = Math.hypot(x1 - x0, y1 - y0) * 0.2; far > 1.5; far *= 0.55) line = line.flatMap(([x, y], i) => { const q = line[i + 1]; return q ? [[x, y], [(x + q[0]) / 2 + rnd(-far, far), (y + q[1]) / 2 + rnd(-far, far)]] : [[x, y]]; });
+        S.bolts.push({ line, wide, age: 0, ttl });
+      },
       hit(power, x, y) {
         S.m.flash = Math.max(S.m.flash, power * 0.75); S.m.kick = 7 * power; S.shake = Math.max(S.shake, 5 * power);
         S.lamp(x, y, light, 1.5, 0.12); S.spill(x, y, Math.round(14 * power));
@@ -390,6 +458,28 @@
       crack(x, n) { for (let i = 0; i < n; i++) { const a = (i + rnd(0.2, 0.8)) / n * Math.PI * 2, line = [[x, floor + 3]]; let d = 0; while (d < rnd(50, 100)) { d += rnd(8, 16); line.push([x + Math.cos(a) * d + rnd(-4, 4), floor + 3 + Math.abs(Math.sin(a)) * d * 0.34 + rnd(-2, 2)]); } cracks.push({ line, age: 0 }); } },
       shade(x, r) { g.fillStyle = '#000'; g.globalAlpha = 0.5; for (let i = -r; i < r; i++) { const tall = Math.round(Math.sqrt(r * r - i * i) * 0.16); g.fillRect(Math.round(x + i), floor + 3 - tall, 1, tall * 2); } g.globalAlpha = 1; },
       pillar(x, r, col, a) { g.globalCompositeOperation = 'lighter'; for (const [k, al] of [[1, 0.25], [0.6, 0.4], [0.25, 1]]) { g.globalAlpha = al * a; g.fillStyle = k < 0.3 ? '#ffffff' : col; g.fillRect(Math.round(x - r * k), 0, Math.round(r * k * 2), floor + 4); } g.globalAlpha = 1; g.globalCompositeOperation = 'source-over'; for (let y = 0; y < floor; y += 24) S.glow(x, y, r * 2.4, col, a * 0.5); },
+      // A splinter of stone, pushed up through the floor.
+      rock(x, h, lean) { for (let i = 0; i < h; i++) { const wide = Math.max(1, Math.round((1 - i / h) * h * 0.2)), cx = Math.round(x + lean * i); g.fillStyle = '#4b433a'; g.fillRect(cx - wide, floor + 2 - i, wide * 2, 1); g.fillStyle = '#a79c8c'; g.fillRect(cx - wide, floor + 2 - i, wide, 1); g.fillStyle = i % 9 < 2 ? light : '#e9e0d0'; g.fillRect(cx - wide, floor + 2 - i, 1, 1); } if (h > 4) S.glow(x, floor, h * 0.7, light, 0.35); },
+      // An arm of shadow, feeling its way up.
+      tendril(x, h, q) { for (let i = 0; i < h; i++) { const wide = Math.max(1, Math.round((1 - i / h) * 5)), cx = Math.round(x + Math.sin(i * 0.075 + q + S.time * 7) * i * 0.13); g.fillStyle = '#12040d'; g.fillRect(cx - wide, floor + 2 - i, wide * 2, 1); g.fillStyle = i > h - 5 ? '#ffd3e6' : light; g.fillRect(cx - wide, floor + 2 - i, 1, 1); if (i % 14 === 0) S.glow(cx, floor + 2 - i, 13, light, 0.4); } },
+      // Broad beams of light, fanning out from one point.
+      rays(x, y, a) { g.globalCompositeOperation = 'lighter'; g.fillStyle = light; for (let i = 0; i < 11; i++) { const at = i / 11 * TAU + S.time * 0.5; g.globalAlpha = 0.22 * a; g.beginPath(); g.moveTo(x, y); g.lineTo(x + Math.cos(at - 0.09) * W, y + Math.sin(at - 0.09) * W); g.lineTo(x + Math.cos(at + 0.09) * W, y + Math.sin(at + 0.09) * W); g.fill(); } g.globalAlpha = 1; g.globalCompositeOperation = 'source-over'; S.glow(x, y, 190, light, a * 0.8); },
+      // A full moon, cut along a line of this slope, its upper half slipping down that line.
+      moon(x, y, r, slope, slip, a) {
+        if (a < 0.02) return;
+        if (!moons) {
+          moons = [sheet(r * 2 + 1, r * 2 + 1), sheet(r * 2 + 1, r * 2 + 1)];
+          const pen = moons.map((m) => m.getContext('2d')), holes = [[-18, -20, 11], [14, -30, 6], [22, 2, 9], [-28, 12, 7], [4, 24, 13], [-4, -4, 5]];
+          for (let dy = -r; dy <= r; dy++) for (let dx = -r; dx <= r; dx++) {
+            const far = Math.hypot(dx, dy); if (far > r) continue;
+            const c = pen[dy < -dx * slope ? 0 : 1], dim = far + dx * 0.35 + ((dx + dy) % 2 ? 3 : 0);
+            c.fillStyle = holes.some(([hx, hy, hr]) => Math.hypot(dx - hx, dy - hy) < hr) ? '#7781bd' : dim > r * 0.95 ? '#8d97d0' : '#c3cbf5';
+            c.fillRect(dx + r, dy + r, 1, 1);
+          }
+        }
+        g.globalAlpha = a; g.drawImage(moons[1], x - r, y - r); g.drawImage(moons[0], Math.round(x - r - slip), Math.round(y - r + slip * slope)); g.globalAlpha = 1;
+        S.glow(x, y, r * 2.6, '#6f7cff', 0.28 * a);
+      },
       wire(p, q, a) { const n = Math.hypot(q.x - p.x, q.y - p.y); g.globalAlpha = a; g.fillStyle = light; for (let i = 0; i < n; i += a > 0.5 ? 1 : 3) g.fillRect(Math.round(lerp(p.x, q.x, i / n)), Math.round(lerp(p.y, q.y, i / n)), 1, 1); g.globalAlpha = 1; },
       // A turning circle of signs, lying on the floor.
       rune(x, y, r, turn) {
@@ -441,21 +531,23 @@
         }
       },
       // The killing blow: the picture freezes in two colours, time crawls, and the monster comes apart.
-      kill(t, how) {
+      // rest: how long the pieces are left to fall before they break up as well.
+      kill(t, how, rest = 0.66) {
         S.killAt = t;
         S.at(t, () => { S.slow = 0.03; S.invert = true; S.shake = Math.max(S.shake, 9); S.m.jitter = 0; });
         S.at(t + 0.09, () => { S.invert = false; S.tween(S, S.time, 0.25, { dark: 0 }, 'out'); how(); S.lamp(S.m.x, S.m.y, light, 3, 0.3); S.spill(S.m.x, S.m.y, 40); S.petJump = S.time; });
+        S.at(t + 0.1, () => element.kill(S, t + 0.1)); if (element.sound) S.cue(t + 0.12, element.sound);
         S.during(t + 0.16, t + 0.42, (p) => { S.slow = lerp(0.1, 1, p); });
-        S.at(t + 0.66, () => { if (!gone) S.burst(0.7); });
-        S.during(t + 0.7, t + 1.1, (p) => { for (const q of parts) if (q.bit) { q.g = 0; q.drag = 5 * p; q.vy -= 60 * S.dt; } });
+        S.at(t + rest, () => { if (!gone) S.burst(0.7); });
+        S.during(t + rest + 0.04, t + rest + 0.44, (p) => { for (const q of parts) if (q.bit) { q.g = 0; q.drag = 5 * p; q.vy -= 60 * S.dt; } });
         S.cue(t, 'slain');
-        S.end = t + 1.05;
+        S.end = t + rest + 0.39;
         return t;
       },
     };
 
     // ---- the script: a line of light opens the page, the monster wakes, attacks, and dies ----
-    const wake = o.short ? 0.3 : 0.62, attacks = o.short ? 0 : [0, 1, 1, 2, 3][o.tier] || 1;
+    const wake = o.short ? 0.3 : 0.62;
     S.cue(0, 'open');
     if (!o.short) S.cue(wake, 'wake');
     S.tween(S, wake, 0.22, { dark: 0 }, 'out');
@@ -463,7 +555,7 @@
     S.tween(S.w, wake, 0.32, { x: S.home.x, y: S.home.y }, 'back');
     let now = wake + (o.short ? 0.36 : 0.5);
     const [kind, ...how] = FOES[o.monster.species] || FOES.slime;
-    for (let i = 0; i < attacks; i++) {
+    if (!o.short) { // it gets one attack in, whatever its difficulty
       const a = now;
       S.tween(S.m, a - 0.04, 0.12, { sx: 1.1, sy: 0.9 }, 'out'); S.tween(S.m, a + 0.12, 0.2, { sx: 1, sy: 1 }, 'back');
       ATTACK[kind](S, a, ...how);
@@ -473,11 +565,6 @@
       S.cue(a + 0.4, 'clang');
       now += 0.76;
     }
-    if (o.tier >= 4 && !o.short) { // a brutal one gets up again, angrier
-      S.at(now, () => { S.hit(1, S.m.x - 10, S.m.y); S.waves.push({ x: S.m.x, y: S.m.y, r: 8, v: 330, c: '#ff2b1f', age: 0, ttl: 0.5, round: true }); });
-      S.during(now, now + 0.4, () => { S.m.jitter = 2.4; S.lamp(S.m.x, S.m.y - 30, '#ff2b1f', 1.4, 0.05); });
-      S.at(now + 0.4, () => { S.m.jitter = 0; }); S.cue(now, 'fury'); now += 0.5;
-    }
     S.at(now, () => { S.named = now; });
     (MOVES[o.weapon] || MOVES.twig)(S, now);
     const out = S.end + 0.5;
@@ -486,10 +573,10 @@
     // The script runs before anything is drawn; what it draws itself waits for the background.
     let live = false;
     const queue = [];
-    for (const k of ['glow', 'box', 'shade', 'pillar', 'wire', 'rune']) { const fn = S[k]; S[k] = (...a) => { if (live) fn(...a); else queue.push(() => fn(...a)); }; }
+    for (const k of ['glow', 'box', 'shade', 'pillar', 'wire', 'rune', 'rock', 'tendril', 'rays', 'moon']) { const fn = S[k]; S[k] = (...a) => { if (live) fn(...a); else queue.push(() => fn(...a)); }; }
     const trail = [];
     function armed(c, w, what, a = 1) {
-      c.save(); c.globalAlpha = a * w.o; c.translate(Math.round(w.x), Math.round(w.y)); c.rotate(w.a + Math.PI / 4); c.scale(w.s, w.s); c.drawImage(what, -blade.n / 2, -blade.n / 2); c.restore();
+      c.save(); c.globalAlpha = a * w.o; c.translate(Math.round(w.x), Math.round(w.y)); c.rotate(w.a); c.scale(w.s, w.s); c.drawImage(what, -blade.n / 2, -blade.n / 2); c.restore();
     }
     function stroke(s, p, col, wide) { // a slash or a beam, thick in the middle, drawn dot by dot
       const n = Math.hypot(s.x1 - s.x0, s.y1 - s.y0), from = clamp((p - 0.3) / 0.7), to = clamp(p / 0.25);
@@ -531,15 +618,23 @@
       m.flash = Math.max(0, m.flash - real * 7); m.kick *= Math.exp(-real * 14); S.shake *= Math.exp(-real * 9);
       if (!pieces && !gone && !S.invert) { m.sx = lerp(m.sx, S.echoes.length ? m.sx : 1, 1 - Math.exp(-real * 3)); m.sy = lerp(m.sy, S.echoes.length ? m.sy : 1, 1 - Math.exp(-real * 3)); }
       const old = (list, by) => { for (let i = list.length - 1; i >= 0; i--) if ((list[i].age += by) >= list[i].ttl) list.splice(i, 1); };
-      old(lamps, real); old(labels, real); old(slashes, Math.max(dt, real * 0.35)); old(S.beams, Math.max(dt, real * 0.35)); old(S.waves, dt); old(S.echoes, real);
+      old(lamps, real); old(labels, real); old(slashes, Math.max(dt, real * 0.35)); old(S.beams, Math.max(dt, real * 0.35)); old(S.waves, dt); old(S.echoes, real); old(S.bolts, real);
       for (const c of cracks) c.age += real;
       for (const c of S.waves) c.r += c.v * dt;
-      for (const p of pieces || []) { p.age += dt; if (p.vx === undefined) continue; p.vy += (p.g || 0) * dt; p.dx += p.vx * dt; p.dy += p.vy * dt; p.rot += (p.vr || 0) * dt; if (S.m.y - BIG / 2 + p.cy + p.dy > floor - 5) { p.dy = floor - 5 - S.m.y + BIG / 2 - p.cy; p.vy *= -0.3; p.vx *= 0.7; p.vr = (p.vr || 0) * 0.4; } }
+      for (const p of pieces || []) {
+        p.age += dt; if (p.vx === undefined) continue;
+        const slides = p.age < (p.slip || 0), low = floor - (p.low || 5); // first along the cut, then freely
+        if (slides) p.vx += p.ax * dt; else p.rot += (p.vr || 0) * dt;
+        p.vy += (slides ? p.ay : p.g || 0) * dt; p.dx += p.vx * dt; p.dy += p.vy * dt;
+        if (S.m.y - BIG / 2 + p.cy + p.dy > low) { if (p.low && p.vy > 60) { S.dust(S.m.x + p.dx, 12); S.shake = Math.max(S.shake, 5); } p.dy = low - S.m.y + BIG / 2 - p.cy; p.vy *= -0.3; p.vx *= p.low ? 0.4 : 0.7; p.vr = (p.vr || 0) * (p.low ? 0.15 : 0.4); }
+      }
       if (pieces) pieces = pieces.filter((p) => { if (!p.fade || p.age < p.fade) return true; S.crumble(p, 0.35, 0, false); return false; });
       for (const a of arrows) if (!a.stuck) { a.left -= a.v * dt; a.x += Math.cos(a.a) * a.v * dt; a.y += Math.sin(a.a) * a.v * dt; if (a.left <= 0) { a.stuck = true; a.dx = a.x - S.m.x; a.dy = a.y - S.m.y; S.hit(0.3, a.x, a.y); } }
+      if (!S.invert && !S.still) for (const w of [S.w, S.w2]) if (w && w.o > 0.4) for (due += real * element.rate; due > 1; due--) { const u = rnd(-8, 34) * w.s; element.air(S, w.x + Math.cos(w.a) * u, w.y + Math.sin(w.a) * u, w); }
       for (let i = parts.length - 1; i >= 0; i--) {
         const p = parts[i];
         if ((p.age += dt) >= p.ttl) { parts[i] = parts[parts.length - 1]; parts.pop(); continue; }
+        if (p.spin) { const c = Math.cos(p.spin * dt), n = Math.sin(p.spin * dt), vx = p.vx; p.vx = vx * c - p.vy * n; p.vy = vx * n + p.vy * c; }
         const slow = p.drag ? Math.exp(-p.drag * dt) : 1;
         p.vx *= slow; p.vy = p.vy * slow + p.g * dt; p.x += p.vx * dt; p.y += p.vy * dt;
         if (p.floor && p.y > floor + 2) { p.y = floor + 2; p.vy *= -0.35; p.vx *= 0.6; }
@@ -575,10 +670,16 @@
       for (const a of arrows) if (!a.stuck) arrow(a);
       for (const s of S.beams) { const p = s.age / s.ttl, w = s.w * (p < 0.2 ? p * 5 : 1 - (p - 0.2) / 0.8), n = Math.hypot(s.x1 - s.x0, s.y1 - s.y0); for (const [col, k] of [[s.c, 1], ['#ffffff', 0.45]]) { g.fillStyle = col; const z = Math.max(1, Math.round(w * k)); for (let i = 0; i < n; i++) g.fillRect(Math.round(lerp(s.x0, s.x1, i / n)), Math.round(lerp(s.y0, s.y1, i / n) - z / 2 + Math.sin(i * 0.5 + t * 60) * 0.6), 1, z); } for (let i = 0; i < n; i += 12) S.glow(lerp(s.x0, s.x1, i / n), lerp(s.y0, s.y1, i / n), w * 3 + 8, s.c, 0.5); }
       for (const s of slashes) { const p = s.age / s.ttl; if (!S.invert) stroke(s, p, s.c, s.w + 3); stroke(s, p, '#ffffff', s.w); for (let i = 0.1; i < 1; i += 0.16) { const n = Math.hypot(s.x1 - s.x0, s.y1 - s.y0), off = Math.sin(i * Math.PI) * s.bend * n; S.glow(lerp(s.x0, s.x1, i) - (s.y1 - s.y0) / n * off, lerp(s.y0, s.y1, i) + (s.x1 - s.x0) / n * off, s.w * 3 + 12, s.c, 0.6 * (1 - p)); } }
-      for (const c of S.waves) { const p = c.age / c.ttl; g.fillStyle = c.c; g.globalAlpha = 1 - p; const lo0 = c.side ? Math.PI * 0.7 : 0, hi = c.side ? Math.PI * 1.3 : TAU, y = c.side || c.round ? 1 : 0.2; for (let a = lo0; a < hi; a += 0.8 / Math.max(4, c.r)) g.fillRect(Math.round(c.x + Math.cos(a) * c.r), Math.round(c.y + Math.sin(a) * c.r * y), p < 0.5 ? 2 : 1, p < 0.5 ? 2 : 1); g.globalAlpha = 1; }
+      if (!S.invert) for (const q of S.bolts) for (let i = 1; i < q.line.length; i++) { const [x0, y0] = q.line[i - 1], [x1, y1] = q.line[i], n = Math.max(1, Math.hypot(x1 - x0, y1 - y0)); for (let k = 0; k < n; k++) { const x = Math.round(lerp(x0, x1, k / n)), y = Math.round(lerp(y0, y1, k / n)); g.fillStyle = light; g.fillRect(x - 1, y, q.wide + 2, 1); g.fillStyle = '#ffffff'; g.fillRect(x, y, q.wide, 1); } if (i % 3 === 0 || q.line.length < 6) S.glow(x1, y1, 9 + q.wide * 7, light, 0.6); }
+      for (const c of S.waves) { const p = c.age / c.ttl; g.fillStyle = c.c; g.globalAlpha = 1 - p; if (c.square) { const r = Math.round(c.r), x = Math.round(c.x), y = Math.round(c.y); for (const k of [-1, 1]) { g.fillRect(x - r, y + k * r, r * 2 + 2, 2); g.fillRect(x + k * r, y - r, 2, r * 2 + 2); } g.globalAlpha = 1; continue; } const lo0 = c.side ? Math.PI * 0.7 : 0, hi = c.side ? Math.PI * 1.3 : TAU, y = c.side || c.round ? 1 : 0.2; for (let a = lo0; a < hi; a += 0.8 / Math.max(4, c.r)) g.fillRect(Math.round(c.x + Math.cos(a) * c.r), Math.round(c.y + Math.sin(a) * c.r * y), p < 0.5 ? 2 : 1, p < 0.5 ? 2 : 1); g.globalAlpha = 1; }
       for (const p of parts) {
         g.fillStyle = p.c;
-        if (p.long) { const l = Math.hypot(p.vx, p.vy) || 1; for (let i = 0; i < p.long; i++) g.fillRect(Math.round(p.x - p.vx / l * i), Math.round(p.y - p.vy / l * i), p.s, 1); } else g.fillRect(Math.round(p.x), Math.round(p.y), p.s, p.s);
+        if (p.soft) g.globalAlpha = p.soft * (1 - p.age / p.ttl);
+        if (p.glyph) {
+          const n = p.glyph.length, f = p.glyph[p.once ? Math.min(n - 1, Math.floor(p.age / p.ttl * n)) : Math.floor(p.age * 11 + (p.turn || 0)) % n], x = Math.round(p.x - f[0].length / 2), y = Math.round(p.y - f.length / 2);
+          for (let i = 0; i < f.length; i++) for (let j = 0; j < f[i].length; j++) if (f[i][j] === '#') g.fillRect(x + j, y + i, 1, 1);
+        } else if (p.long) { const l = Math.hypot(p.vx, p.vy) || 1; for (let i = 0; i < p.long; i++) g.fillRect(Math.round(p.x - p.vx / l * i), Math.round(p.y - p.vy / l * i), p.s, 1); } else g.fillRect(Math.round(p.x), Math.round(p.y), p.s, p.s);
+        if (p.soft) g.globalAlpha = 1;
         if (p.glow) S.glow(p.x, p.y, p.glow, p.c, 0.6);
       }
       if (!S.invert) {
@@ -620,7 +721,7 @@
         text(big, x, y, size, col, 'left'); text(small, x + 2, y + size * 0.82, Math.max(12, size * 0.3), '#f2ead3', 'left'); v.globalAlpha = 1;
       };
       if (!o.short && !S.named) name(wake, o.monster.name, o.monster.title, readable(o.monster.palette[3]), vh * 0.24);
-      if (S.named) name(S.named, look.name, o.short ? 'Rematch' : 'Finishing move', readable(light), vh * 0.19);
+      if (S.named) name(S.named, look.name, o.short ? 'Rematch' : `${look.element} element`, readable(light), vh * 0.19);
       v.globalAlpha = 0.8; v.font = `13px ${FONT}`; v.textAlign = 'right'; v.fillStyle = '#c2aba6'; v.fillText('Click or press Esc to skip', vw - 24, vh - bar / 2); v.globalAlpha = 1;
       v.restore();
       // the edges of the cut

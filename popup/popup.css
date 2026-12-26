@@ -50,7 +50,7 @@ input[type=number] { width: 76px; }
 #grid canvas { width: 100%; }
 
 .item { width: 100%; display: flex; gap: 12px; align-items: center; text-align: left; padding: 7px 10px; margin-bottom: 6px; background: #2a1a1d; border-color: #3a2328; }
-.item canvas { width: 42px; height: 42px; flex: none; }
+.item canvas { width: 56px; height: 56px; flex: none; }
 .item small { display: block; }
 .item[aria-pressed=true] { border-color: #ffc145; }
 .item:disabled { cursor: default; }

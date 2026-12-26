@@ -6,7 +6,7 @@
 
 ![A monster beside a CSES problem, with three dares to choose from](docs/fight.png)
 
-![The Backtrack Axe splitting a monster in the CSES arena](docs/scene.png)
+![The Midnight Katana cutting a monster in two in the AtCoder graveyard](docs/scene.png)
 
 | Slay it | Collect it |
 | --- | --- |
@@ -17,7 +17,7 @@
 - **Five sites, one collection.** XP, weapons and streaks carry over between all of them.
 - **Counts results you didn't wait for.** Leave the page or close the tab while the judge is still working, and the result is picked up the next time you're on that site, for up to a week.
 - **Works with your editor.** Solutions sent from VS Code with [CPH](https://github.com/agrawal-d/cph) and its CPH Submit add-on count on CSES and Codeforces.
-- **A fight scene for every kill.** Your weapon kills the way its algorithm works: the Binary Blade keeps halving, the Backtrack Axe misses and comes back, the Recursion Staff folds the monster into itself. All 16 creature types fight back, and each site has its own arena.
+- **A fight scene for every kill.** Your weapon kills the way its algorithm works: the Binary Blade keeps halving, the Backtrack Axe misses and comes back, the Recursion Staff folds the monster into itself. Each weapon has its own element, from fire and lightning to ones and zeros. All 16 creature types fight back, and each site has its own arena.
 - **A different sound for every moment:** a mocking laugh for a wrong answer, breaking glass for a lost dare, and its own score for each weapon's kill.
 - **Finds your next problem.** The popup's Hunt tab opens a random LeetCode, CSES or Codeforces problem at the difficulty you pick.
 - **Stays out of the way.** Drag the monster anywhere or minimise it. It switches itself off during live contests.
@@ -43,7 +43,7 @@ Disabling codeSlayer keeps your progress. **Removing it deletes everything.** To
 
 Monsters bleed more as their health drops. You can turn blood off in the settings.
 
-Fight scenes last about four seconds, longer against harder monsters. Click or press Esc to skip one, or turn them off in the settings. They stay off if your system is set to reduce motion.
+Fight scenes last about four seconds, whatever the difficulty. Click or press Esc to skip one, or turn them off in the settings. They stay off if your system is set to reduce motion.
 
 Turn your volume down before your first kill. The slider is in the settings too.
 
@@ -56,7 +56,7 @@ Turn your volume down before your first kill. The slider is in the settings too.
 - **Wounds:** once eaten, you get no dares and ×0.75 XP until you finish two small healing tasks. Slaying the monster that ate you heals you at once.
 - **Opened by mistake?** Close the problem within 30 seconds and it never happened.
 - **Contests:** on a live contest page codeSlayer switches itself off: no monster, no sounds, nothing added to the page. On LeetCode and CodeChef it stays off on all contest pages, and those submissions are not counted. Codeforces and AtCoder results count once the contest is over and you open the site again (on AtCoder, that problem or your submissions page), for up to a week.
-- **Weapons** drop from new kills. Each one gives bonus XP in its own situation.
+- **Weapons** drop from new kills. Each of the 11 has its own look, element and finishing move, and gives bonus XP in its own situation.
 - **Companions** are slain monsters you bring along. Their bonus grows from ×1.05 to ×1.20.
 - **Bounties** are three small goals that change every day.
 - **Badges**, ranks and typing sparks reward the long run. Daily solves build a streak bonus, up to ×1.30.

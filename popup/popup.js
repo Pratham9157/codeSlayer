@@ -42,7 +42,7 @@ async function render() {
 
   $('#arms').replaceChildren(...Object.entries(CS.WEAPONS).map(([id, w]) => {
     const own = s.gear.owned.includes(id), on = s.gear.equipped === id;
-    const b = h('button', 'item', art(CS.weaponArt(id), own ? {} : { flat: '#0b0607' }), h('span', '', h('b', '', own ? w.name : '???'), h('small', '', own ? w.text : 'Not found yet. Monsters drop these.'), ...(on ? [h('small', 'gold', 'Equipped')] : [])));
+    const b = h('button', 'item', art(CS.weaponArt(id), own ? {} : { flat: '#0b0607' }), h('span', '', h('b', '', own ? w.name : '???'), h('small', '', own ? `${w.element} element. ${w.text}` : 'Not found yet. Monsters drop these.'), ...(on ? [h('small', 'gold', 'Equipped')] : [])));
     b.disabled = !own;
     b.setAttribute('aria-pressed', on);
     b.onclick = async () => { await save((x) => { x.gear.equipped = id; }); render(); };

@@ -308,7 +308,14 @@
     darts: () => { for (let i = 0; i < 9; i++) gust(i * 0.03, 0.04, 0.35, 'highpass', rnd(3500, 6000), 2500); },
     claw: () => [0, 0.05, 0.1].forEach((at) => gust(at, 0.12, 0.7, 'bandpass', 3400, 800, { q: 1.6, attack: 0.01 })),
     shriek: () => [0, 0.09, 0.18, 0.27].forEach((at) => blip(at, 2100, 1100, 0.11, 0.1)),
-    fury: () => { scream(0, 0.6, 380, 620, 0.2); thump(0, 70, 0.7); thump(0.2, 70, 0.7); },
+    // what the elements add to a kill
+    leaves: () => { for (let i = 0; i < 12; i++) gust(i * rnd(0.03, 0.06), 0.07, 0.3, 'highpass', rnd(4200, 7000), 3500, { q: 0.8, attack: 0.03 }); },
+    thunder: () => { gust(0, 0.09, 1.3, 'highpass', 1800, 900, { attack: 0.002 }); gust(0.05, 1.3, 1.3, 'lowpass', 420, 60, { q: 2, attack: 0.05 }); [0.22, 0.4, 0.62].forEach((at) => gust(at, 0.3, 0.7, 'lowpass', 260, 70, { q: 2, attack: 0.06 })); },
+    whisper: () => { [0, 0.16, 0.34, 0.5].forEach((at, i) => gust(at, 0.26, 0.5, 'bandpass', 2300 - i * 330, 1500 - i * 200, { q: 7, attack: 0.12 })); choir(0, 1.1, [92.5, 98], 0.14); },
+    bits: () => { for (let i = 0; i < 11; i++) { const f = Math.random() < 0.5 ? 1318 : 659; blip(i * 0.05, f, f, 0.04, 0.2); } },
+    fire: () => { gust(0, 0.8, 0.8, 'bandpass', 900, 3400, { q: 1.2, attack: 0.3 }); for (let i = 0; i < 20; i++) gust(rnd(0, 0.9), 0.025, 0.9, 'bandpass', rnd(1800, 5200), 1500, { q: 3, attack: 0.002 }); },
+    coins: () => { for (let i = 0; i < 10; i++) ring(0.05 + i * rnd(0.05, 0.075), rnd(2900, 4700), 0.24, 0.12, [1, 1.34, 2.1]); },
+    splash: () => { gust(0, 0.7, 1.1, 'bandpass', 1500, 420, { q: 0.8, attack: 0.03 }); for (let i = 0; i < 9; i++) { const f = rnd(420, 900); blip(0.18 + i * rnd(0.05, 0.08), f, f * 1.9, 0.06, 0.2); } },
     slain: () => SOUNDS.slain(),
   };
   CS.volume = 50;

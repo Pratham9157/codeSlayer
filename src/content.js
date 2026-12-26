@@ -45,7 +45,7 @@
     .win .slash{position:absolute;left:28px;top:-14px;width:84px;height:84px;transform-origin:20% 100%;animation:swing .55s ease-in both}
     .stage.done canvas{animation:shine .5s ease-out}
     .loot{display:flex;align-items:center;gap:10px;text-align:left;margin-top:10px;padding:8px 10px;background:#2a1a1d;}
-    .win .loot canvas{width:42px;height:42px;flex:none}
+    .win .loot canvas{width:56px;height:56px;flex:none}
     .combo{position:absolute;right:10px;bottom:6px;color:#ffc145;font-weight:700;font-size:16px}
     .body{padding:8px 10px 10px}
     .name{font-weight:700;font-size:14px}.shiny .name{color:#ffe27a}
@@ -369,7 +369,7 @@
     if (out.leveled) box.append(h('div', 'lvl', `Level ${out.level}!` + (out.unlocked.length ? ` New sparks: ${out.unlocked.join(', ')}` : '')));
     if (out.drop) {
       const d = CS.WEAPONS[out.drop], art = h('canvas'); CS.paint(art, CS.weaponArt(out.drop));
-      box.append(h('div', 'loot', art, h('div', '', h('b', '', `${d.name} found!`), h('div', 'sub', d.text))));
+      box.append(h('div', 'loot', art, h('div', '', h('b', '', `${d.name} found!`), h('div', 'sub', `${d.element} element. ${d.text}`))));
     }
     for (const b of out.bounties) box.append(h('div', 'lvl', `Bounty: ${b.name} +${b.xp} XP`));
     for (const b of out.badges) box.append(h('div', 'lvl', `Badge earned: ${b.name}`));
@@ -381,11 +381,15 @@
     const extra = (wait) => { if ((out.leveled || out.healed) && state.settings.sound) CS.sound(out.leveled ? 'level' : 'heal', wait); };
     const scene = state.settings.scenes && !calm.matches;
     if (!scene || document.hidden) { play('kill'); extra(0); }
+    // The monster always ends up in the window, however it got there.
+    const trophy = () => { CS.paint(c, whole); stage.classList.add('done'); };
     if (!scene) {
+      if (calm.matches) { trophy(); return present(box, ...btns); }
       const blade = h('canvas', 'slash');
       CS.paint(blade, CS.weaponArt(weapon)); CS.paint(c, m); stage.append(blade);
       present(box, ...btns);
       setTimeout(() => { if (!box.isConnected) return; CS.shatter(m, c.getBoundingClientRect()); CS.paint(c, m, { flat: '#3a2328' }); blade.remove(); }, 550);
+      setTimeout(trophy, 1500);
       return;
     }
     // The fight first, once someone is looking. Then its pixels fly together again as your trophy.
@@ -399,7 +403,7 @@
       if (state.settings.sound) lastSound = { at: Date.now(), rank: LOUD.length };
       CS.volume = state.settings.volume; CS.blood = state.settings.blood;
       running = CS.scene({
-        root, monster: m, tier: ev.tier, weapon, pet: ally ? CS.monster(state.pet, ally.tier) : null, site: site.id, short: out.rematch, sound: state.settings.sound,
+        root, monster: m, weapon, pet: ally ? CS.monster(state.pet, ally.tier) : null, site: site.id, short: out.rematch, sound: state.settings.sound,
         onEnd(bits) {
           running = null; closeWin = null;
           CS.paint(c, whole, bits ? { flat: '#3a2328' } : {});
@@ -409,7 +413,9 @@
           xp.textContent = '+0 XP';
           const from = performance.now(), count = () => { const p = Math.min(1, (performance.now() - from) / 900); xp.textContent = `+${Math.round(out.xp * (1 - (1 - p) ** 2))} XP`; if (p < 1 && box.isConnected) requestAnimationFrame(count); };
           count();
-          CS.gather(bits, c, () => { if (c.isConnected) CS.paint(c, whole); xp.textContent = `+${out.xp} XP`; stage.classList.add('done'); });
+          const home = () => { trophy(); xp.textContent = `+${out.xp} XP`; };
+          CS.gather(bits, c, home);
+          setTimeout(home, 2500); // whatever holds the pixels up, the monster is there
         },
       });
     }

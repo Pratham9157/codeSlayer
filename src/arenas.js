@@ -41,10 +41,6 @@
       if (down) c.fillRect(x, 0, step, Math.round(hgt)); else c.fillRect(x, Math.round(base - hgt), step, Math.round(hgt) + 1);
     }
   }
-  function pine(c, x, base, h, col) {
-    c.fillStyle = col;
-    for (let i = 0; i < h; i++) { const wide = Math.max(1, Math.round(((i % 9) / 9 * 0.35 + i / h * 0.65) * h * 0.24)); c.fillRect(x - wide, base - h + i, wide * 2 + 1, 1); }
-  }
   function shard(c, x, base, h, lean, [dark, body, lit]) {
     for (let i = 0; i < h; i++) {
       const p = i / h, wide = Math.max(1, Math.round((p < 0.25 ? p * 4 : 1) * h * 0.13)), cx = Math.round(x + lean * (1 - p) * h);
@@ -55,7 +51,8 @@
   }
 
   // sky: top to horizon. key: the light behind the monster. air: the light everywhere.
-  // paint() fills the far and the near layer and returns the lamps standing in them.
+  // paint() fills the far and the near layer and returns the lamps standing in them. alive() gives whatever
+  // moves there by itself.
   const ARENAS = {
     leetcode: { // a violet cave full of amber crystals
       sky: ['#05030c', '#170d2e', '#3d1d4f', '#7a3350'], key: '#ffb04a', air: '#6a4f9a', floor: '#120a22', weather: 'dust', dust: '#ffca7a',
@@ -90,7 +87,60 @@
         return lamps;
       },
     },
-    atcoder: { // a red gate under a great moon, petals on the wind
+    atcoder: { // a graveyard in a dead wood, and something enormous behind it that has just woken up
+      sky: ['#010202', '#04090a', '#0d1f1a', '#3a6049'], key: '#c2f29a', air: '#4a6a5c', floor: '#030706', weather: 'ash',
+      paint(far, near, w, floor, r) {
+        const s = floor / 100, cx = w * 0.6;
+        // the thing itself: a body like a hill, a horned head, and long hands on the ground
+        const big = sheet(w, floor), c = big.getContext('2d'), blob = (x, y, rad) => { for (let i = -rad; i <= rad; i++) { const half = Math.sqrt(rad * rad - i * i); c.fillRect(Math.round(x - half), Math.round(y + i), Math.round(half * 2), 1); } };
+        c.fillStyle = '#050c0a';
+        for (let y = Math.round(44 * s); y < floor; y++) { const u = y / s, wide = (15 + Math.sqrt(u - 43) * 9.5 + (Math.floor(u / 3.4) % 2) * 2.5) * s; c.fillRect(Math.round(cx - wide), y, Math.round(wide * 2), 1); }
+        for (let y = 15; y < 56; y += 0.5) { const p = (y - 15) / 41, wide = (p < 0.45 ? 17 * Math.sqrt(1 - ((0.45 - p) / 0.45) ** 2 * 0.8) : 17 * (1 - ((p - 0.45) / 0.55) ** 1.7 * 0.55)) * s; c.fillRect(Math.round(cx - wide), Math.round(y * s), Math.round(wide * 2), Math.ceil(s)); }
+        for (const k of [-1, 1]) {
+          for (let p = 0; p <= 1; p += 0.01) blob(cx + k * (13 + 25 * Math.sin(p * 2)) * s, (24 - 20 * p ** 1.5 + 7 * Math.sin(p * 3.1)) * s, (5.4 * (1 - p) + 0.4) * s); // horns
+          for (let p = 0; p <= 1; p += 0.01) blob(cx + k * (54 + 38 * p - 6 * Math.sin(p * 3.1)) * s, (62 + 24 * p) * s, (8.5 - 3 * p) * s); // arms
+          for (let f = 0; f < 4; f++) for (let p = 0; p <= 1; p += 0.02) blob(cx + k * (90 + (f - 1.4) * 9 * Math.sin(p * 1.7)) * s, (84 + 17 * p - 8 * Math.sin(p * 3.1)) * s, (2.8 * (1 - p) + 0.7) * s); // fingers
+        }
+        // a cold light falls on it from above
+        const img = c.getImageData(0, 0, w, floor), on = (x, y) => y >= 0 && x >= 0 && x < w && img.data[(y * w + x) * 4 + 3] === 255 && img.data[(y * w + x) * 4 + 1] === 12;
+        for (let y = 0; y < floor; y++) for (let x = 0; x < w; x++) if (on(x, y)) { if (!on(x, y - 1)) { c.fillStyle = '#4d7a5e'; c.fillRect(x, y, 1, 1); } else if (!on(x - 1, y) || !on(x + 1, y)) { c.fillStyle = '#2b4f40'; c.fillRect(x, y, 1, 1); } else if (!on(x, y - 3) && (x + y) % 2) { c.fillStyle = '#1b3329'; c.fillRect(x, y, 1, 1); } }
+        // bare trees, splitting again and again
+        const tree = (pen, x, y, a, len, col) => { pen.fillStyle = col; const fat = Math.max(1, Math.round(len * 0.16)); for (let i = 0; i < len; i++) { a += (r() - 0.5) * 0.16; x += Math.cos(a); y += Math.sin(a); pen.fillRect(Math.round(x - fat / 2), Math.round(y), fat, fat); } if (len > 4) for (const k of [-1, 1]) if (r() < 0.93) tree(pen, x, y, a + k * (0.3 + r() * 0.45), len * (0.6 + r() * 0.2), col); };
+        far.drawImage(big, 0, 0);
+        for (const [x, h, col] of [[0.04, 0.27, '#0b1713'], [0.15, 0.2, '#0f1f19'], [0.27, 0.23, '#0a1512'], [0.35, 0.13, '#12241d'], [0.88, 0.2, '#0f1f19'], [0.97, 0.26, '#0a1512']]) tree(far, w * x, floor + 1, -Math.PI / 2, floor * h, col);
+        // crooked graves
+        for (let i = 0; i < 13; i++) {
+          const x = Math.round((i + 0.2 + r() * 0.6) / 13 * w), h = Math.round(floor * (0.07 + r() * 0.09)), wide = Math.round(h * 0.3), lean = (r() - 0.5) * 0.5, cross = r() < 0.45;
+          for (let y = 0; y < h; y++) { const at = Math.round(x + lean * y), half = cross ? (Math.abs(y - h * 0.68) < 1.6 ? wide : 1) : y > h - wide ? Math.round(Math.sqrt(Math.max(0, wide ** 2 - (y - h + wide) ** 2))) : wide; far.fillStyle = '#16261f'; far.fillRect(at - half, floor - y, half * 2 + 1, 1); far.fillStyle = '#5f8a70'; far.fillRect(at - half, floor - y, 1, 1); }
+        }
+        for (const [x, a] of [[-8, -1.35], [w + 66, -1.8]]) tree(near, x, floor + 4, a, Math.min(floor * 0.42, w * 0.16), '#010302');
+        return [];
+      },
+      // Its eyes open while you fight. Smaller ones watch from the trees, and fog creeps over the graves.
+      alive(w, floor, r) {
+        const s = floor / 100, cx = w * 0.6, watch = Array.from({ length: 11 }, (_, i) => ({ x: (i < 7 ? r() * 0.36 : 0.84 + r() * 0.15) * w, y: floor * (0.42 + r() * 0.5), at: r() * 5, gap: 2 + Math.round(r() * 2) }));
+        return (g, glow, t, cam) => {
+          const open = Math.min(1, Math.max(0, (t - 0.75) / 0.35)) * (Math.abs(t - 2.7) < 0.09 ? 0.15 : 1), x0 = cx + cam * 0.3, rise = Math.sin(t * 1.6) * 0.5;
+          for (const k of [-1, 1]) {
+            for (let i = 0; i < 9 * s; i++) { const u = i / (9 * s), tall = Math.round(Math.sin(u * Math.PI) ** 0.6 * 5 * s * open), x = Math.round(x0 + k * (4 * s + i)), y = Math.round((34 - u * 4.5 + rise) * s); g.fillStyle = '#ff2a14'; g.fillRect(x, y - (tall >> 1), 1, tall); if (tall > 4) { g.fillStyle = '#ffb27a'; g.fillRect(x, y - (tall >> 2), 1, tall >> 1); } }
+            g.fillStyle = '#1a0202'; if (open > 0.5) g.fillRect(Math.round(x0 + k * 8 * s - cam * 0.25), Math.round((30 + rise) * s), Math.max(1, Math.round(s)), Math.round(5 * s));
+            glow(x0 + k * 8.5 * s, (32 + rise) * s, 26 * s, '#ff2a14', 0.75 * open);
+          }
+          // a mouth full of teeth, lit from inside
+          for (let i = -12 * s; i <= 12 * s; i++) {
+            const u = i / (12 * s), deep = 8.5 * (1 - u * u) ** 0.6 * open, y = 42 - u * u * 3 + rise, x = Math.round(x0 + i), saw = (at) => Math.abs((i / s + at) % 4 - 2) / 2 * deep * 0.62;
+            g.fillStyle = Math.abs(u) < 0.5 ? '#d9260e' : '#8f130a'; g.fillRect(x, Math.round((y + saw(40)) * s), 1, Math.max(0, Math.round((deep - saw(40) - saw(42)) * s)));
+          }
+          glow(x0, 44 * s, 22 * s, '#ff2a14', 0.3 * open);
+          for (const e of watch) if ((t + e.at) % 3.1 > 0.16 && t > 0.5 + e.at * 0.2) { g.fillStyle = '#e2ff8a'; const x = Math.round(e.x + cam * 0.3), y = Math.round(e.y); g.fillRect(x, y, 2, 1); g.fillRect(x + 2 + e.gap, y, 2, 1); glow(x + 2 + e.gap / 2, y, 11, '#c6ff5a', 0.5); }
+          g.fillStyle = '#8fb79c';
+          for (let k = 0; k < 3; k++) { g.globalAlpha = 0.1; for (let x = 0; x < w; x += 3) { const h = floor * (0.09 + k * 0.035) + Math.sin(x * 0.028 + t * (0.5 + k * 0.3) + k * 2) * floor * 0.035 + Math.sin(x * 0.071 - t * 0.8) * floor * 0.018; g.fillRect(x, Math.round(floor - h), 3, Math.ceil(h)); } }
+          g.globalAlpha = 1;
+          for (let i = 0; i < 5; i++) glow(((i * 0.23 + t * 0.03) % 1.2 - 0.1) * w, floor * 0.95, floor * 0.42, '#7fae8a', 0.16);
+        };
+      },
+    },
+    cses: { // a red gate under a great moon, petals on the wind
       sky: ['#0c0310', '#3a0a2a', '#8c1f3f', '#d9574f'], key: '#ffd0b8', air: '#94456b', floor: '#1a0716', weather: 'petals', orb: { x: 0.66, y: 0.42, r: 0.25, c: '#ffe6d2', dark: '#f5c4ac', glow: '#ff7a6a' },
       paint(far, near, w, floor, r) {
         ridge(far, w, floor, floor * 0.2, '#4a1030', r, { step: 5, rough: 0.25 });
@@ -101,18 +151,6 @@
         far.fillStyle = '#210814'; far.fillRect(x - post * 2.4, top - 1, 3, 3); far.fillRect(x + wide + post * 2.4 - 3, top - 1, 3, 3);
         near.fillStyle = '#12040f';
         for (const side of [0, 1]) for (let i = 0; i < 16; i++) { const a = r() * floor * 0.35, d = r() * w * 0.16; near.fillRect(Math.round(side ? w + 60 - d : 0), Math.round(a), Math.round(d), 2 + Math.floor(r() * 3)); }
-        return [];
-      },
-    },
-    cses: { // northern lights over a pine forest
-      sky: ['#01050b', '#04161f', '#0a2f38', '#1b5a5c'], key: '#8cffd8', air: '#3f7f86', floor: '#041016', weather: 'snow', aurora: ['#3dffb0', '#7a5cff'],
-      paint(far, near, w, floor, r) {
-        far.fillStyle = '#d8fff2';
-        for (let i = 0; i < 70; i++) { far.globalAlpha = 0.25 + r() * 0.7; far.fillRect(Math.floor(r() * w), Math.floor(r() * floor * 0.7), 1, 1); }
-        far.globalAlpha = 1;
-        for (let i = 0; i < 34; i++) pine(far, Math.round(r() * w), floor + 1, Math.round(floor * (0.2 + r() * 0.16)), '#0a2c33');
-        for (let i = 0; i < 20; i++) pine(far, Math.round(r() * w), floor + 1, Math.round(floor * (0.26 + r() * 0.24)), '#061d24');
-        for (const x of [0, 0.05, 0.12, 0.9, 0.96, 1]) pine(near, Math.round(x * (w + 60)), floor + 8, Math.round(floor * (0.75 + r() * 0.3)), '#02090d');
         return [];
       },
     },
@@ -140,11 +178,11 @@
   const WEATHER = {
     dust: (w, h) => ({ x: Math.random() * w, y: Math.random() * h, vx: -3 + Math.random() * 6, vy: -4 - Math.random() * 7, s: 1, sway: 5 }),
     embers: (w, h) => ({ x: Math.random() * w, y: Math.random() * h, vx: 4 + Math.random() * 12, vy: -18 - Math.random() * 42, s: Math.random() < 0.3 ? 2 : 1, sway: 14 }),
-    snow: (w, h) => ({ x: Math.random() * w, y: Math.random() * h, vx: -8 - Math.random() * 10, vy: 12 + Math.random() * 20, s: Math.random() < 0.3 ? 2 : 1, sway: 8 }),
+    ash: (w, h) => ({ x: Math.random() * w, y: Math.random() * h, vx: -4 - Math.random() * 8, vy: 7 + Math.random() * 13, s: Math.random() < 0.2 ? 2 : 1, sway: 12 }),
     petals: (w, h) => ({ x: Math.random() * w, y: Math.random() * h, vx: -26 - Math.random() * 30, vy: 9 + Math.random() * 16, s: 2, sway: 20 }),
     rain: (w, h) => ({ x: Math.random() * w, y: Math.random() * h, vx: -70, vy: 330 + Math.random() * 120, s: 1, sway: 0 }),
   };
-  const DROPS = { embers: ['#ffb347', '#ff6a1c', '#ffe2a0'], snow: ['#ffffff', '#c9fff0', '#8fd8d0'], petals: ['#ffc4cf', '#ff8fa5', '#fff0ee'], rain: ['#7fa6dd', '#a9c8f2'] };
+  const DROPS = { embers: ['#ffb347', '#ff6a1c', '#ffe2a0'], ash: ['#8a9a90', '#56665d', '#c9d6c0'], petals: ['#ffc4cf', '#ff8fa5', '#fff0ee'], rain: ['#7fa6dd', '#a9c8f2'] };
 
   // Builds the arena of a site for a scene of w x h pixels with its floor at `floor`.
   CS.arena = (id, w, h, floor) => {
@@ -154,7 +192,7 @@
     sky(bc, w, floor, a.sky);
     const orb = a.orb && { ...a.orb, x: a.orb.x * w, y: a.orb.y * floor, r: Math.round(a.orb.r * floor) };
     if (orb) disc(bc, orb.x, orb.y, orb.r, orb.c, orb.dark);
-    const lamps = a.paint(far.getContext('2d'), near.getContext('2d'), w, floor, r);
+    const lamps = a.paint(far.getContext('2d'), near.getContext('2d'), w, floor, r), alive = a.alive && a.alive(w, floor, r);
     const drops = Array.from({ length: a.weather === 'rain' ? 110 : a.weather === 'dust' ? 45 : 60 }, () => WEATHER[a.weather](w, h));
     const tones = a.dust ? [a.dust] : DROPS[a.weather];
     drops.forEach((d, i) => { d.c = tones[i % tones.length]; });
@@ -164,21 +202,9 @@
       behind(g, glow, t, cam) {
         g.drawImage(back, 0, 0);
         if (orb) glow(orb.x, orb.y, orb.r * 2.3, orb.glow, 0.5 + Math.sin(t * 2) * 0.04);
-        if (a.aurora) {
-          g.globalCompositeOperation = 'lighter';
-          a.aurora.forEach((c, k) => {
-            g.fillStyle = c;
-            for (let x = 0; x < w; x += 2) {
-              const y = floor * (0.3 + k * 0.14) + Math.sin(x * 0.021 + t * 0.7 + k * 2) * floor * 0.11 + Math.sin(x * 0.05 - t * 0.9) * floor * 0.04;
-              const tall = floor * (0.26 + 0.1 * Math.sin(x * 0.09 + t * 1.7 + k));
-              for (let i = 0; i < 6; i++) { g.globalAlpha = 0.05 + 0.028 * i; g.fillRect(x, Math.round(y - tall * (1 - i / 6)), 2, Math.ceil(tall / 6)); }
-            }
-          });
-          g.globalCompositeOperation = 'source-over'; g.globalAlpha = 1;
-          for (let i = 0; i < 5; i++) glow(w * (i + 0.5) / 5, floor * (0.24 + 0.05 * Math.sin(t + i)), floor * 0.42, a.aurora[i % 2], 0.16);
-        }
         g.drawImage(far, Math.round(cam * 0.3), 0);
         for (const l of lamps) glow(l.x + cam * 0.3, l.y, l.r, l.c, l.deep * (0.85 + 0.15 * Math.sin(t * 3 + l.x)));
+        if (alive) alive(g, glow, t, cam);
       },
       before(g, glow, dt, t, cam) {
         g.drawImage(near, Math.round(cam * 1.6) - 30, 0);
